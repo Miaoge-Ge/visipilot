@@ -1,0 +1,183 @@
+name: windows
+
+# Engine, CLI, Python and IDE checks on Windows.
+# Each job builds with exactly one toolchain; the self-hosted package job uses
+# the project's unified MinGW 13.1 dependency bootstrap.
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: "Also build the portable zip on the self-hosted release runner"
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  VISIPILOT_VERSION_STAGE: "0.2"
+
+jobs:
+  build-test:
+    name: Build and test (MSYS2 UCRT64)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MinGW, CMake, Python, OpenCV and Tesseract
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-opencv
+            mingw-w64-ucrt-x86_64-tesseract-ocr
+            mingw-w64-ucrt-x86_64-leptonica
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-python-pip
+
+      - name: Fetch tessdata_fast models
+        run: python tools/env/fetch_ocr_deps.py --only tessdata
+
+      - name: Configure
+        run: >-
+          cmake --preset mingw-ninja-release
+          -DCMAKE_C_COMPILER=gcc
+          -DCMAKE_CXX_COMPILER=g++
+          -DCMAKE_MAKE_PROGRAM=ninja
+          -DCMAKE_PREFIX_PATH=C:/msys64/ucrt64
+          -DVISIPILOT_OPENCV_ROOT=C:/msys64/ucrt64/lib/cmake/opencv4
+          -DVISIPILOT_TESSERACT_ROOT=C:/msys64/ucrt64
+          -DVISIPILOT_TESSDATA_DIR="$(cygpath -w "$PWD/build/_deps/tessdata")"
+          "-DVISIPILOT_VERSION_STAGE=0.2"
+          -DVISIPILOT_BUILD_BENCH=ON
+
+      - name: Build
+        run: cmake --build --preset mingw-ninja-release --parallel 4
+
+      - name: Test
+        run: >-
+          ctest --preset mingw-ninja-release
+          --output-on-failure --parallel 1
+
+      - name: Bench smoke (desktop-free)
+        run: >-
+          ./build/mingw-ninja-release/src/bench/visipilot_bench.exe
+          all --iterations 2 --backend fake --json
+          | tee bench.json
+
+      - name: Version smoke
+        run: ./build/mingw-ninja-release/src/cli/visipilot.exe version
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-results
+          path: bench.json
+
+  ide:
+    name: Qt IDE (optional)
+    runs-on: windows-latest
+    # Qt's download is large; keep it out of PR runs unless explicitly wanted.
+    if: github.event_name != 'pull_request' || vars.VISIPILOT_BUILD_IDE == '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt 6.8.3 + MinGW 13.1
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          arch: win64_mingw
+          tools: "tools_mingw1310"
+          cache: true
+
+      - name: Configure IDE-only build
+        shell: pwsh
+        run: |
+          $qt = $env:QT_ROOT_DIR
+          $mingw = Join-Path (Split-Path (Split-Path $qt)) "Tools/mingw1310_64"
+          if (-not (Test-Path "$mingw/bin/g++.exe")) {
+            throw "MinGW 13.1 not found under $mingw"
+          }
+          cmake -S . -B build/step18 -G "MinGW Makefiles" `
+            "-DCMAKE_CXX_COMPILER=$mingw/bin/g++.exe" `
+            "-DCMAKE_MAKE_PROGRAM=$mingw/bin/mingw32-make.exe" `
+            "-DCMAKE_PREFIX_PATH=$qt" `
+            -DVISIPILOT_WITH_IDE=ON `
+            -DVISIPILOT_WITH_OPENCV=OFF `
+            -DVISIPILOT_WITH_TESSERACT=OFF `
+            -DVISIPILOT_WITH_PYTHON=OFF `
+            -DVISIPILOT_BUILD_TESTS=OFF `
+            -DVISIPILOT_BUILD_BENCH=OFF
+          cmake --build build/step18 --target visipilot_ide --parallel 4
+
+      - name: Offscreen self-test
+        shell: pwsh
+        run: |
+          $qt = $env:QT_ROOT_DIR
+          $mingw = Join-Path (Split-Path (Split-Path $qt)) "Tools/mingw1310_64"
+          $env:PATH = "$qt/bin;$mingw/bin;$env:PATH"
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $env:QT_QPA_FONTDIR = "C:/Windows/Fonts"
+          & build/step18/src/ide/visipilot-ide.exe --self-test
+          if ($LASTEXITCODE -ne 0) { throw "IDE --self-test failed" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: visipilot-ide
+          path: build/step18/src/ide/visipilot-ide.exe
+
+  package:
+    name: Portable zip (self-hosted release runner)
+    needs: [build-test, ide]
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.package &&
+      vars.VISIPILOT_RELEASE_RUNNER == '1'
+    runs-on: [self-hosted, windows, x64, visipilot-release]
+    steps:
+      # The release runner keeps the expensive static dependency tree in
+      # build/_deps; do not let checkout clean it away.
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+
+      - name: Check prebuilt static dependencies
+        shell: pwsh
+        run: |
+          foreach ($path in @(
+              "build/_deps/mingw1310/opencv-build/OpenCVConfig.cmake",
+              "build/_deps/mingw1310/tesseract-install/lib/cmake/tesseract/TesseractConfig.cmake",
+              "build/_deps/mingw1310/leptonica-install/lib/cmake/leptonica/LeptonicaConfig.cmake",
+              "build/_deps/tessdata/eng.traineddata",
+              "third_party/qt/6.8.3/mingw_64/bin/windeployqt.exe")) {
+            if (-not (Test-Path $path)) {
+              throw "release runner is missing $path; run tools/env/build_deps.ps1 once"
+            }
+          }
+
+      - name: Build, test, package and smoke-test
+        shell: pwsh
+        run: ./tools/package.ps1
+
+      - name: Upload portable zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: visipilot-0.2.0-win64
+          path: |
+            dist/visipilot-0.2.0-win64.zip
+            dist/visipilot-0.2.0-win64.zip.sha256
+            dist/visipilot-0.2.0-win64.SMOKE.txt
+          if-no-files-found: error

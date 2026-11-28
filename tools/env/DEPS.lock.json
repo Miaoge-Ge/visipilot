@@ -1,0 +1,77 @@
+{
+  "generated_utc": "2026-11-28T01:18:30Z",
+  "python": "3.15.2",
+  "download_method": "python urllib (no curl/git; schannel TLS is broken here)",
+  "packages": {
+    "catch2": {
+      "name": "catch2",
+      "version": "v3.16.1",
+      "url": "https://codeload.github.com/catchorg/Catch2/tar.gz/refs/tags/v3.16.1",
+      "dest": "third_party/catch2",
+      "license": "third_party/catch2/LICENSE.txt",
+      "sha256": "d16bd1b8b2364918bd472cb216394acb93bde6784890df0d91bccfb3f28d777d",
+      "bytes": 1228880,
+      "license_sha256": null,
+      "license_bytes": null,
+      "action": "downloaded"
+    },
+    "cli11": {
+      "name": "cli11",
+      "version": "v2.4.2",
+      "url": "https://github.com/CLIUtils/CLI11/releases/download/v2.4.2/CLI11.hpp",
+      "dest": "third_party/cli11",
+      "license": "third_party/cli11/LICENSE",
+      "sha256": "3935283e4c9db7089ed304476dbab2805c9311c41b125a55e92da4659df0d660",
+      "bytes": 420699,
+      "license_sha256": "3ee4a90b05dd076b70a36a0330be8bdfecbe75bbd0fc3343a4f289c86e2063aa",
+      "license_bytes": 1586,
+      "action": "downloaded"
+    },
+    "spdlog": {
+      "name": "spdlog",
+      "version": "v1.15.3",
+      "url": "https://codeload.github.com/gabime/spdlog/tar.gz/refs/tags/v1.15.3",
+      "dest": "third_party/spdlog",
+      "license": "third_party/spdlog/LICENSE",
+      "sha256": "15a04e69c222eb6c01094b5c7ff8a249b36bb22788d72519646fb85feb267e67",
+      "bytes": 277691,
+      "license_sha256": null,
+      "license_bytes": null,
+      "action": "downloaded"
+    },
+    "nlohmann_json": {
+      "name": "nlohmann_json",
+      "version": "v3.11.3",
+      "url": "https://github.com/nlohmann/json/releases/download/v3.11.3/json.hpp",
+      "dest": "third_party/json",
+      "license": "third_party/json/LICENSE.MIT",
+      "sha256": "9bea4c8066ef4a1c206b2be5a36302f8926f7fdc6087af5d20b417d0cf103ea6",
+      "bytes": 919975,
+      "license_sha256": "86b998c792894ccb911a1cb7994f7a9652894e7a094c0b5e45be2f553f45cf14",
+      "license_bytes": 1076,
+      "action": "downloaded"
+    }
+  },
+  "sizes": {
+    "catch2": {
+      "path": "third_party/catch2",
+      "files": 589,
+      "bytes": 9125803
+    },
+    "cli11": {
+      "path": "third_party/cli11",
+      "files": 3,
+      "bytes": 422530
+    },
+    "spdlog": {
+      "path": "third_party/spdlog",
+      "files": 174,
+      "bytes": 1195156
+    },
+    "nlohmann_json": {
+      "path": "third_party/json",
+      "files": 3,
+      "bytes": 921293
+    }
+  }
+}

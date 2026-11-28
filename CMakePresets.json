@@ -1,0 +1,333 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "mingw-base",
+      "hidden": true,
+      "generator": "MinGW Makefiles",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "environment": {
+        "PATH": "D:/scoop/apps/mingw/current/bin;$penv{PATH}"
+      },
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "D:/scoop/apps/mingw/current/bin/g++.exe",
+        "CMAKE_MAKE_PROGRAM": "D:/scoop/apps/mingw/current/bin/mingw32-make.exe",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "VISIPILOT_BUILD_TESTS": "ON"
+      }
+    },
+    {
+      "name": "mingw1310-base",
+      "hidden": true,
+      "generator": "MinGW Makefiles",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "environment": {
+        "PATH": "${sourceDir}/third_party/qt/Tools/mingw1310_64/bin;$penv{PATH}"
+      },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "${sourceDir}/third_party/qt/Tools/mingw1310_64/bin/gcc.exe",
+        "CMAKE_CXX_COMPILER": "${sourceDir}/third_party/qt/Tools/mingw1310_64/bin/g++.exe",
+        "CMAKE_MAKE_PROGRAM": "${sourceDir}/third_party/qt/Tools/mingw1310_64/bin/mingw32-make.exe",
+        "CMAKE_PREFIX_PATH": "${sourceDir}/third_party/qt/6.8.3/mingw_64",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "VISIPILOT_BUILD_TESTS": "ON",
+        "VISIPILOT_WITH_IDE": "ON",
+        "VISIPILOT_DEPS_ROOT": "${sourceDir}/build/_deps/mingw1310"
+      }
+    },
+    {
+      "name": "mingw1310-debug",
+      "displayName": "MinGW 13.1 full build (engine + IDE)",
+      "description": "Single-toolchain Debug build. Run tools/env/build_deps.ps1 once first.",
+      "inherits": "mingw1310-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_CXX_FLAGS_DEBUG": "-g -O0",
+        "VISIPILOT_ENABLE_COVERAGE": "OFF"
+      }
+    },
+    {
+      "name": "mingw1310-release",
+      "displayName": "MinGW 13.1 full release build (engine + IDE)",
+      "description": "Single-toolchain Release build for packaging.",
+      "inherits": "mingw1310-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "VISIPILOT_ENABLE_COVERAGE": "OFF"
+      }
+    },
+    {
+      "name": "mingw-debug",
+      "displayName": "MinGW Debug (MinGW Makefiles)",
+      "description": "Default on this host. MinGW g++ 16.2, C++20, Debug, -g -O0. Ninja is unusable under the current sandbox because its Windows subprocess transport creates named pipes (see mingw-ninja-debug for normal hosts/CI).",
+      "inherits": "mingw-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_CXX_FLAGS_DEBUG": "-g -O0",
+        "VISIPILOT_ENABLE_COVERAGE": "OFF"
+      }
+    },
+    {
+      "name": "mingw-release",
+      "displayName": "MinGW Release (MinGW Makefiles)",
+      "description": "Optimised MinGW g++ build",
+      "inherits": "mingw-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "VISIPILOT_ENABLE_COVERAGE": "OFF"
+      }
+    },
+    {
+      "name": "mingw-coverage",
+      "displayName": "MinGW Coverage (MinGW Makefiles)",
+      "description": "Debug build with --coverage for gcov/gcovr; see tools/coverage.ps1",
+      "inherits": "mingw-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_CXX_FLAGS_DEBUG": "-g -O0",
+        "VISIPILOT_ENABLE_COVERAGE": "ON"
+      }
+    },
+    {
+      "name": "mingw-ninja-base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "environment": {
+        "PATH": "D:/scoop/apps/mingw/current/bin;$penv{PATH}"
+      },
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "D:/scoop/apps/mingw/current/bin/g++.exe",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "VISIPILOT_BUILD_TESTS": "ON"
+      }
+    },
+    {
+      "name": "mingw-ninja-debug",
+      "displayName": "MinGW Debug (Ninja)",
+      "description": "Requested Ninja variant. Works on CI/unrestricted hosts; configure hangs in the DSH sandbox because Ninja captures subprocess output through Windows named pipes.",
+      "inherits": "mingw-ninja-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_CXX_FLAGS_DEBUG": "-g -O0",
+        "VISIPILOT_ENABLE_COVERAGE": "OFF"
+      }
+    },
+    {
+      "name": "mingw-ninja-release",
+      "displayName": "MinGW Release (Ninja)",
+      "description": "Requested Ninja variant for unrestricted hosts/CI",
+      "inherits": "mingw-ninja-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "VISIPILOT_ENABLE_COVERAGE": "OFF"
+      }
+    },
+    {
+      "name": "mingw-ninja-coverage",
+      "displayName": "MinGW Coverage (Ninja)",
+      "description": "Ninja coverage variant for unrestricted hosts/CI",
+      "inherits": "mingw-ninja-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_CXX_FLAGS_DEBUG": "-g -O0",
+        "VISIPILOT_ENABLE_COVERAGE": "ON"
+      }
+    },
+    {
+      "name": "windows-msvc-debug",
+      "displayName": "MSVC 2022 Debug (Ninja)",
+      "description": "Requires an MSVC 2022 developer prompt; not installed on the current machine",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "cl.exe",
+        "CMAKE_CXX_COMPILER": "cl.exe",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "VISIPILOT_BUILD_TESTS": "ON"
+      }
+    },
+    {
+      "name": "windows-msvc-release",
+      "displayName": "MSVC 2022 Release (Ninja)",
+      "description": "Requires an MSVC 2022 developer prompt; not installed on the current machine",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "cl.exe",
+        "CMAKE_CXX_COMPILER": "cl.exe",
+        "CMAKE_BUILD_TYPE": "Release",
+        "VISIPILOT_BUILD_TESTS": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "mingw1310-debug",
+      "configurePreset": "mingw1310-debug"
+    },
+    {
+      "name": "mingw1310-release",
+      "configurePreset": "mingw1310-release"
+    },
+    {
+      "name": "mingw-debug",
+      "configurePreset": "mingw-debug"
+    },
+    {
+      "name": "mingw-release",
+      "configurePreset": "mingw-release"
+    },
+    {
+      "name": "mingw-coverage",
+      "configurePreset": "mingw-coverage"
+    },
+    {
+      "name": "mingw-ninja-debug",
+      "configurePreset": "mingw-ninja-debug"
+    },
+    {
+      "name": "mingw-ninja-release",
+      "configurePreset": "mingw-ninja-release"
+    },
+    {
+      "name": "mingw-ninja-coverage",
+      "configurePreset": "mingw-ninja-coverage"
+    },
+    {
+      "name": "windows-msvc-debug",
+      "configurePreset": "windows-msvc-debug"
+    },
+    {
+      "name": "windows-msvc-release",
+      "configurePreset": "windows-msvc-release"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "mingw1310-debug",
+      "configurePreset": "mingw1310-debug",
+      "output": {
+        "outputOnFailure": true,
+        "verbosity": "default"
+      },
+      "execution": {
+        "noTestsAction": "error",
+        "stopOnFailure": false
+      }
+    },
+    {
+      "name": "mingw1310-release",
+      "configurePreset": "mingw1310-release",
+      "output": {
+        "outputOnFailure": true,
+        "verbosity": "default"
+      },
+      "execution": {
+        "noTestsAction": "error",
+        "stopOnFailure": false
+      }
+    },
+    {
+      "name": "mingw-debug",
+      "configurePreset": "mingw-debug",
+      "output": {
+        "outputOnFailure": true,
+        "verbosity": "default"
+      },
+      "execution": {
+        "noTestsAction": "error",
+        "stopOnFailure": false
+      }
+    },
+    {
+      "name": "mingw-release",
+      "configurePreset": "mingw-release",
+      "output": {
+        "outputOnFailure": true,
+        "verbosity": "default"
+      },
+      "execution": {
+        "noTestsAction": "error",
+        "stopOnFailure": false
+      }
+    },
+    {
+      "name": "mingw-coverage",
+      "configurePreset": "mingw-coverage",
+      "output": {
+        "outputOnFailure": true,
+        "verbosity": "default"
+      },
+      "execution": {
+        "noTestsAction": "error",
+        "stopOnFailure": false
+      }
+    },
+    {
+      "name": "mingw-ninja-debug",
+      "configurePreset": "mingw-ninja-debug",
+      "output": {
+        "outputOnFailure": true,
+        "verbosity": "default"
+      },
+      "execution": {
+        "noTestsAction": "error",
+        "stopOnFailure": false
+      }
+    },
+    {
+      "name": "mingw-ninja-release",
+      "configurePreset": "mingw-ninja-release",
+      "output": {
+        "outputOnFailure": true,
+        "verbosity": "default"
+      },
+      "execution": {
+        "noTestsAction": "error",
+        "stopOnFailure": false
+      }
+    },
+    {
+      "name": "mingw-ninja-coverage",
+      "configurePreset": "mingw-ninja-coverage",
+      "output": {
+        "outputOnFailure": true,
+        "verbosity": "default"
+      },
+      "execution": {
+        "noTestsAction": "error",
+        "stopOnFailure": false
+      }
+    },
+    {
+      "name": "windows-msvc-debug",
+      "configurePreset": "windows-msvc-debug",
+      "output": {
+        "outputOnFailure": true,
+        "verbosity": "default"
+      },
+      "execution": {
+        "noTestsAction": "error",
+        "stopOnFailure": false
+      }
+    },
+    {
+      "name": "windows-msvc-release",
+      "configurePreset": "windows-msvc-release",
+      "output": {
+        "outputOnFailure": true,
+        "verbosity": "default"
+      },
+      "execution": {
+        "noTestsAction": "error",
+        "stopOnFailure": false
+      }
+    }
+  ]
+}

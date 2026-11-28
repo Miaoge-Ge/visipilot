@@ -1,0 +1,53 @@
+# Build outputs
+/build/
+/cmake-build-*/
+/out/
+
+# Coverage reports
+/coverage/
+*.gcda
+*.gcno
+*.gcov
+
+# CMake / IDE user state
+CMakeUserPresets.json
+compile_commands.json
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.sln.docstates
+
+# Local tooling
+__pycache__/
+*.py[cod]
+
+# Local tooling caches (reproducible via tools/env/fetch_deps.py)
+/tools/env/_cache/
+/tools/env/pylibs/
+/tools/env/appdata/
+/tools/env/_tmp/
+
+# OS noise
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Release artifacts (reproducible with tools/package.ps1)
+/dist/
+
+# Installed toolchains (reproducible with tools/env/* scripts; see REPORT-QT.md)
+/third_party/qt/
+
+# Scratch directories created by tests / manual probes
+/oculix-audit-test/
+/test-tmp/
+
+# Root-level build/coverage logs
+/*.log
+
+# Environment probe logs (REPORT*.md records the conclusions)
+/tools/env/*.log
+/tools/env/*.err
+/tools/env/bin/_write_test.txt

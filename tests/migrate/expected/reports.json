@@ -1,0 +1,189 @@
+{
+  "division.py": [
+    {
+      "line": 3,
+      "rule": "division",
+      "severity": "warning",
+      "message": "`/` on integers meant floor division on Python 2; review the Python 3 true-division result before relying on it."
+    },
+    {
+      "line": 8,
+      "rule": "division",
+      "severity": "warning",
+      "message": "`/` on integers meant floor division on Python 2; review the Python 3 true-division result before relying on it."
+    }
+  ],
+  "except_comma.py": [
+    {
+      "line": 3,
+      "rule": "except-comma",
+      "severity": "info",
+      "message": "Python 2 `except E, e` rewritten as `except E as e`."
+    },
+    {
+      "line": 4,
+      "rule": "print-statement",
+      "severity": "info",
+      "message": "Python 2 `print` statement rewritten as a function call."
+    },
+    {
+      "line": 5,
+      "rule": "except-comma",
+      "severity": "info",
+      "message": "Python 2 `except E, e` rewritten as `except E as e`."
+    },
+    {
+      "line": 6,
+      "rule": "print-statement",
+      "severity": "info",
+      "message": "Python 2 `print` statement rewritten as a function call."
+    }
+  ],
+  "java_jruby.py": [
+    {
+      "line": 1,
+      "rule": "java-api",
+      "severity": "error",
+      "message": "The Java API has no C++ equivalent; rewrite this call manually."
+    },
+    {
+      "line": 2,
+      "rule": "java-api",
+      "severity": "error",
+      "message": "The Java API has no C++ equivalent; rewrite this call manually."
+    },
+    {
+      "line": 3,
+      "rule": "java-api",
+      "severity": "error",
+      "message": "The Java API has no C++ equivalent; rewrite this call manually."
+    },
+    {
+      "line": 5,
+      "rule": "java-api",
+      "severity": "error",
+      "message": "The Java API has no C++ equivalent; rewrite this call manually."
+    },
+    {
+      "line": 7,
+      "rule": "jruby",
+      "severity": "error",
+      "message": "JRuby integration has no equivalent; rewrite this call manually."
+    }
+  ],
+  "normal.py": [],
+  "org_sikuli.py": [
+    {
+      "line": 1,
+      "rule": "org-sikuli",
+      "severity": "warning",
+      "message": "The `org.sikuli` Java API is not migrated; verify the intended Python API."
+    },
+    {
+      "line": 2,
+      "rule": "org-sikuli",
+      "severity": "warning",
+      "message": "The `org.sikuli` Java API is not migrated; verify the intended Python API."
+    },
+    {
+      "line": 4,
+      "rule": "org-sikuli",
+      "severity": "warning",
+      "message": "The `org.sikuli` Java API is not migrated; verify the intended Python API."
+    }
+  ],
+  "print_statement.py": [
+    {
+      "line": 7,
+      "rule": "print-statement",
+      "severity": "info",
+      "message": "Python 2 `print` statement rewritten as a function call."
+    },
+    {
+      "line": 8,
+      "rule": "print-statement",
+      "severity": "info",
+      "message": "Python 2 `print` statement rewritten as a function call."
+    },
+    {
+      "line": 9,
+      "rule": "print-statement",
+      "severity": "info",
+      "message": "Python 2 `print` statement rewritten as a function call."
+    }
+  ],
+  "sikuli_imports.py": [
+    {
+      "line": 1,
+      "rule": "sikuli-import-star",
+      "severity": "info",
+      "message": "`from sikuli import *` now imports from `visipilot`."
+    },
+    {
+      "line": 2,
+      "rule": "sikuli-import",
+      "severity": "info",
+      "message": "`sikuli` imports now come from the `visipilot` module."
+    }
+  ],
+  "syntax_error.py": [
+    {
+      "line": 1,
+      "rule": "syntax-error",
+      "severity": "error",
+      "message": "File does not parse as Python 3; remaining syntax errors need manual fixes."
+    }
+  ],
+  "vnc_adb.py": [
+    {
+      "line": 1,
+      "rule": "sikuli-import-star",
+      "severity": "info",
+      "message": "`from sikuli import *` now imports from `visipilot`."
+    },
+    {
+      "line": 3,
+      "rule": "vnc-adb",
+      "severity": "error",
+      "message": "VNCScreen/ADBScreen is not available in v1; use a supported backend."
+    },
+    {
+      "line": 4,
+      "rule": "vnc-adb",
+      "severity": "error",
+      "message": "VNCScreen/ADBScreen is not available in v1; use a supported backend."
+    }
+  ],
+  "xrange_unicode.py": [
+    {
+      "line": 1,
+      "rule": "xrange",
+      "severity": "info",
+      "message": "`xrange` is `range` on Python 3."
+    },
+    {
+      "line": 2,
+      "rule": "unicode",
+      "severity": "info",
+      "message": "`unicode` is `str` on Python 3."
+    },
+    {
+      "line": 3,
+      "rule": "basestring",
+      "severity": "info",
+      "message": "`basestring` is `str` on Python 3."
+    },
+    {
+      "line": 4,
+      "rule": "raw_input",
+      "severity": "info",
+      "message": "`raw_input` is `input` on Python 3."
+    },
+    {
+      "line": 5,
+      "rule": "print-statement",
+      "severity": "info",
+      "message": "Python 2 `print` statement rewritten as a function call."
+    }
+  ]
+}

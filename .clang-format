@@ -1,0 +1,21 @@
+---
+# OculiX C++ formatting. LLVM base, 2-space indent, 100 columns.
+Language: Cpp
+BasedOnStyle: LLVM
+Standard: c++20
+IndentWidth: 2
+TabWidth: 2
+UseTab: Never
+ColumnLimit: 100
+BreakBeforeBraces: Allman
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+PointerAlignment: Left
+DerivePointerAlignment: false
+SortIncludes: false
+IncludeBlocks: Preserve
+NamespaceIndentation: None
+IndentPPDirectives: None
+AccessModifierOffset: -2
+...

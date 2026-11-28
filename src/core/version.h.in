@@ -1,0 +1,34 @@
+/**
+ * @file  version.h
+ * @brief 构建时生成的版本信息。
+ */
+
+#pragma once
+
+#include <string_view>
+
+/* 下面的宏值由 configure_file 在 @ONLY 模式下填充，禁止 clang-format 折行。 */
+// clang-format off
+#define VISIPILOT_VERSION "@PROJECT_VERSION@"
+#define VISIPILOT_VERSION_MAJOR @PROJECT_VERSION_MAJOR@
+#define VISIPILOT_VERSION_MINOR @PROJECT_VERSION_MINOR@
+#define VISIPILOT_VERSION_PATCH @PROJECT_VERSION_PATCH@
+#define VISIPILOT_VERSION_STAGE "@VISIPILOT_VERSION_STAGE@"
+// clang-format on
+
+namespace visipilot
+{
+
+/**
+ * @brief 返回 "MAJOR.MINOR.PATCH" 形式的版本号。
+ * @return 指向静态存储的版本字符串，始终非空。
+ */
+[[nodiscard]] std::string_view version_string() noexcept;
+
+/**
+ * @brief 返回当前开发阶段标记。
+ * @return 指向静态存储的阶段字符串；Step 1 为 "step 1"。
+ */
+[[nodiscard]] std::string_view version_stage() noexcept;
+
+} // namespace visipilot

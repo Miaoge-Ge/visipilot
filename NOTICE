@@ -1,0 +1,47 @@
+VisiPilot — third-party components and licenses
+================================================
+
+VisiPilot is distributed under the MIT License (see LICENSE).
+
+Qt 6.8.3 (dynamic linking)
+  License: LGPL-3.0
+  https://www.qt.io/licensing/
+
+OpenCV 4.12.0
+  License: Apache-2.0
+  https://opencv.org/license/
+
+Tesseract 5.5.0
+  License: Apache-2.0
+  https://github.com/tesseract-ocr/tesseract/blob/main/LICENSE
+
+Leptonica 1.87.0
+  License: BSD-2-Clause
+  http://www.leptonica.org/
+
+Catch2 3.16.1
+  License: BSL-1.0
+  https://github.com/catchorg/Catch2
+
+CLI11 2.4.2
+  License: BSD-3-Clause
+  https://github.com/CLIUtils/CLI11
+
+spdlog 1.15.3
+  License: MIT
+  https://github.com/gabime/spdlog
+
+nlohmann/json 3.11.3
+  License: MIT
+  https://github.com/nlohmann/json
+
+pybind11 3.1.0
+  License: BSD-3-Clause
+  https://github.com/pybind/pybind11
+
+Tesseract language data (tessdata_fast)
+  License: Apache-2.0 (model files retain their upstream notices)
+  https://github.com/tesseract-ocr/tessdata_fast
+
+The packaged Qt DLLs and plugins are dynamically linked; replace them with
+compatible Qt 6.8.3 builds if you need to exercise LGPL relinking rights.

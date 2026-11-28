@@ -1,0 +1,175 @@
+"""Tests for ``python -m visipilot.runner`` (subprocess based, plain Python).
+
+Each case writes a tiny script into a temporary directory, runs it through the
+runner with ``sys.executable`` and asserts the exit code and captured output.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import tempfile
+
+
+def _package_dir() -> str:
+    """Directory holding visipilot/ and _visipilot.pyd (the CTest PYTHONPATH)."""
+    try:
+        import visipilot
+    except ImportError:
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        candidate = os.path.join(root, "build", "step13", "src", "py")
+        if candidate not in sys.path:
+            sys.path.insert(0, candidate)
+        import visipilot
+    return os.path.dirname(os.path.abspath(visipilot.__file__))
+
+
+PACKAGE_DIR = _package_dir()
+RESULTS: list[tuple[str, bool]] = []
+
+
+def check(name: str, function) -> None:
+    try:
+        function()
+    except Exception as error:  # noqa: BLE001 - report any assertion/exception
+        print(f"FAIL {name}: {error!r}")
+        RESULTS.append((name, False))
+        return
+    print(f"PASS {name}")
+    RESULTS.append((name, True))
+
+
+def _environment() -> dict[str, str]:
+    environment = dict(os.environ)
+    existing = environment.get("PYTHONPATH", "")
+    environment["PYTHONPATH"] = PACKAGE_DIR + (os.pathsep + existing if existing else "")
+    environment["VISIPILOT_BACKEND"] = "fake"
+    return environment
+
+
+def _run(args: list[str], workdir: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, *args],
+        cwd=workdir,
+        env=_environment(),
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+
+
+def check_success() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        script = os.path.join(directory, "ok_script.py")
+        with open(script, "w", encoding="utf-8") as handle:
+            handle.write('print("hello from visipilot script")\n')
+        completed = _run(["-m", "visipilot.runner", script], directory)
+        assert completed.returncode == 0, (completed.returncode, completed.stderr)
+        assert "[visipilot] running " in completed.stdout, completed.stdout
+        assert "ok_script.py" in completed.stdout, completed.stdout
+        assert "hello from visipilot script" in completed.stdout, completed.stdout
+
+
+def check_failure() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        script = os.path.join(directory, "bad_script.py")
+        with open(script, "w", encoding="utf-8") as handle:
+            handle.write('raise RuntimeError("kaboom")\n')
+        completed = _run(["-m", "visipilot.runner", script], directory)
+        assert completed.returncode == 1, (completed.returncode, completed.stdout)
+        assert "RuntimeError" in completed.stderr, completed.stderr
+        assert "kaboom" in completed.stderr, completed.stderr
+        assert "[visipilot] running " in completed.stdout, completed.stdout
+
+
+def check_sys_exit() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        script = os.path.join(directory, "exit_script.py")
+        with open(script, "w", encoding="utf-8") as handle:
+            handle.write("import sys\nsys.exit(7)\n")
+        completed = _run(["-m", "visipilot.runner", script], directory)
+        assert completed.returncode == 7, (completed.returncode, completed.stderr)
+
+
+def check_usage_without_script() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        completed = _run(["-m", "visipilot.runner"], directory)
+        assert completed.returncode == 2, completed.returncode
+        assert "usage:" in completed.stderr, completed.stderr
+
+
+def check_script_directory_on_sys_path() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        helper = os.path.join(directory, "helper_module.py")
+        with open(helper, "w", encoding="utf-8") as handle:
+            handle.write("VALUE = 41\n")
+        script = os.path.join(directory, "main_script.py")
+        with open(script, "w", encoding="utf-8") as handle:
+            handle.write("import helper_module\nprint(helper_module.VALUE + 1)\n")
+        completed = _run(["-m", "visipilot.runner", script], directory)
+        assert completed.returncode == 0, (completed.returncode, completed.stderr)
+        assert "42" in completed.stdout, completed.stdout
+
+
+def check_injected_click_and_key() -> None:
+    """A script using click/Key without imports must resolve them."""
+    with tempfile.TemporaryDirectory() as directory:
+        script = os.path.join(directory, "injected_click.py")
+        with open(script, "w", encoding="utf-8") as handle:
+            handle.write('print(callable(click), hasattr(Key, "CTRL"))\n')
+        completed = _run(["-m", "visipilot.runner", script], directory)
+        assert completed.returncode == 0, (completed.returncode, completed.stderr)
+        assert completed.stdout.splitlines()[-1] == "True True", completed.stdout
+
+
+def check_injected_type_and_pattern() -> None:
+    """``type`` (the SikuliX alias) and ``Pattern`` are injected too."""
+    with tempfile.TemporaryDirectory() as directory:
+        script = os.path.join(directory, "injected_type.py")
+        with open(script, "w", encoding="utf-8") as handle:
+            handle.write("print(callable(type), type.__name__, Pattern.__name__)\n")
+        completed = _run(["-m", "visipilot.runner", script], directory)
+        assert completed.returncode == 0, (completed.returncode, completed.stderr)
+        assert completed.stdout.splitlines()[-1] == "True type_text Pattern", completed.stdout
+
+
+def check_script_name_is_main() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        script = os.path.join(directory, "main_name.py")
+        with open(script, "w", encoding="utf-8") as handle:
+            handle.write("print(__name__)\n")
+        completed = _run(["-m", "visipilot.runner", script], directory)
+        assert completed.returncode == 0, (completed.returncode, completed.stderr)
+        assert completed.stdout.splitlines()[-1] == "__main__", completed.stdout
+
+
+def check_script_globals_win() -> None:
+    """The script's own assignment replaces the injected default."""
+    with tempfile.TemporaryDirectory() as directory:
+        script = os.path.join(directory, "shadow_click.py")
+        with open(script, "w", encoding="utf-8") as handle:
+            handle.write('click = "script value"\nprint(click)\n')
+        completed = _run(["-m", "visipilot.runner", script], directory)
+        assert completed.returncode == 0, (completed.returncode, completed.stderr)
+        assert completed.stdout.splitlines()[-1] == "script value", completed.stdout
+
+
+def main() -> int:
+    check("success", check_success)
+    check("failure", check_failure)
+    check("sys_exit", check_sys_exit)
+    check("usage_without_script", check_usage_without_script)
+    check("script_directory_on_sys_path", check_script_directory_on_sys_path)
+    check("injected_click_and_key", check_injected_click_and_key)
+    check("injected_type_and_pattern", check_injected_type_and_pattern)
+    check("script_name_is_main", check_script_name_is_main)
+    check("script_globals_win", check_script_globals_win)
+    failed = [name for name, passed in RESULTS if not passed]
+    print(f"{len(RESULTS) - len(failed)}/{len(RESULTS)} checks passed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
