@@ -31,12 +31,15 @@
 
 class QCheckBox;
 class QComboBox;
+class QDialogButtonBox;
 class QLabel;
 class QLineEdit;
 class QMouseEvent;
 class QPaintEvent;
 class QPainter;
 class QSlider;
+class QSpinBox;
+class QTabWidget;
 class QTextCharFormat;
 
 namespace visipilot::ide
@@ -241,6 +244,9 @@ public:
   double similarity() const;
   QLabel* offsetXLabel() const;
   QLabel* offsetYLabel() const;
+  QSpinBox* offsetXSpin() const;
+  QSpinBox* offsetYSpin() const;
+  QTabWidget* tabs() const;
   QCheckBox* exactCheck() const;
   QComboBox* algorithmCombo() const;
   QString algorithm() const;
@@ -275,19 +281,30 @@ private:
   void requeryAlgorithm();
   void applyPreviewClick(const QPoint& desktopPoint);
   void updateOffsetLabels();
+  void applyCurrentSettings();
   QRect imageRectToDesktop(const QRect& rect) const;
   QString targetPathForQuery() const;
 
+signals:
+  void applied(const ImageSettings& settings);
+
+private:
   QLineEdit* pathEdit_ = nullptr;
   QSlider* similaritySlider_ = nullptr;
   QLabel* similarityValueLabel_ = nullptr;
   QLabel* offsetXLabel_ = nullptr;
   QLabel* offsetYLabel_ = nullptr;
+  QSpinBox* offsetXSpin_ = nullptr;
+  QSpinBox* offsetYSpin_ = nullptr;
+  QTabWidget* tabs_ = nullptr;
   QCheckBox* exactCheck_ = nullptr;
   QComboBox* algorithmCombo_ = nullptr;
   ImagePreviewWidget* preview_ = nullptr;
+  ImagePreviewWidget* offsetPreview_ = nullptr;
   QLabel* previewStatusLabel_ = nullptr;
   QLabel* clickInfoLabel_ = nullptr;
+  QLabel* previewScoreLabel_ = nullptr;
+  QDialogButtonBox* buttons_ = nullptr;
 
   QImage previewImage_;
   QRect previewDesktopRect_;

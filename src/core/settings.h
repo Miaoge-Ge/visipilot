@@ -25,8 +25,8 @@ inline constexpr int kMaxInputTimingMs = 5000;
  *
  * JSON 键名沿用上游 Settings 的拼写：
  * `format`、`MinSimilarity`、`MoveMouseDelay`、`ClickDelay`、`WaitScanRate`、
- * `AutoWaitTimeout`、`ImagePath`、`Ocr.{language,dataPath}`、`Highlight`、
- * `Hotkeys.{capture,abort}`，以及本步新增的八个毫秒级输入时序键：
+ * `AutoWaitTimeout`、`ImagePath`、`Highlight`、`Hotkeys.{capture,abort}`，
+ * 以及本步新增的八个毫秒级输入时序键：
  * `MouseMoveDelayMs`、`MouseClickHoldMs`、`MouseDoubleClickIntervalMs`、
  * `MousePostClickDelayMs`、`KeyPressDurationMs`、`KeyIntervalMs`、
  * `TextTypingIntervalMs`、`ScrollDelayMs`。
@@ -44,7 +44,7 @@ inline constexpr int kMaxInputTimingMs = 5000;
  * 这是有意为之：旧字段只是兼容镜像，`InputTiming`（automation.h）始终取毫秒字段。
  *
  * @par extra
- * 读盘时不认识的键（含 `Ocr`/`Hotkeys` 里不认识的子键）原样保存在 extra 中，
+ * 读盘时不认识的键（含 `Hotkeys` 里不认识的子键）原样保存在 extra 中，
  * 写盘时先铺 extra 再覆盖已知键，因此旧版本 / 未来版本的键不会因一次保存而丢失。
  */
 struct Settings
@@ -60,8 +60,6 @@ struct Settings
   double wait_scan_rate = 3.0;
   double auto_wait_timeout = 3.0;
   std::vector<std::string> image_path;
-  std::string ocr_language = "eng";
-  std::string ocr_data_path;
   bool highlight = true;
   std::string hotkey_capture = "Alt+Shift+2";
   std::string hotkey_abort = "Alt+Shift+C";

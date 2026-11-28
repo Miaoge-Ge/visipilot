@@ -52,12 +52,11 @@ if(VISIPILOT_BUILD_TESTS)
 endif()
 
 # Optional OpenCV. The bootstrap in tools/env builds it under
-# build/_deps/mingw1310 together with the other native dependencies; a
-# system-wide/installed OpenCV can be supplied through VISIPILOT_OPENCV_ROOT (or
-# the standard OpenCV_DIR) instead.
+# build/_deps/mingw1310; a system-wide/installed OpenCV can be supplied through
+# VISIPILOT_OPENCV_ROOT (or the standard OpenCV_DIR) instead.
 option(VISIPILOT_WITH_OPENCV "Enable OpenCV-backed image operations" ON)
 set(VISIPILOT_DEPS_ROOT "${CMAKE_SOURCE_DIR}/build/_deps/mingw1310"
-    CACHE PATH "Unified native dependency root (OpenCV, Tesseract, Leptonica)")
+    CACHE PATH "Unified native dependency root (OpenCV)")
 set(VISIPILOT_OPENCV_ROOT "" CACHE PATH "OpenCV build or install prefix")
 if(VISIPILOT_WITH_OPENCV)
   if(NOT VISIPILOT_OPENCV_ROOT
@@ -80,55 +79,9 @@ if(VISIPILOT_WITH_OPENCV)
   endif()
 endif()
 
-# Optional Tesseract + Leptonica. Both come from the same dependency bootstrap;
-# an installed pair can be supplied through VISIPILOT_TESSERACT_ROOT and
-# VISIPILOT_LEPTONICA_ROOT.
-option(VISIPILOT_WITH_TESSERACT "Enable Tesseract OCR" ON)
-set(VISIPILOT_TESSERACT_ROOT "" CACHE PATH "Tesseract install prefix")
-set(VISIPILOT_LEPTONICA_ROOT "" CACHE PATH "Leptonica install prefix")
-set(VISIPILOT_TESSDATA_DIR "" CACHE PATH "tessdata directory")
-if(VISIPILOT_WITH_TESSERACT)
-  if(NOT VISIPILOT_TESSERACT_ROOT
-     AND EXISTS "${VISIPILOT_DEPS_ROOT}/tesseract-install")
-    set(VISIPILOT_TESSERACT_ROOT "${VISIPILOT_DEPS_ROOT}/tesseract-install"
-        CACHE PATH "Tesseract install prefix" FORCE)
-  elseif(NOT VISIPILOT_TESSERACT_ROOT
-         AND EXISTS "${CMAKE_SOURCE_DIR}/build/_deps/tesseract-install")
-    set(VISIPILOT_TESSERACT_ROOT "${CMAKE_SOURCE_DIR}/build/_deps/tesseract-install"
-        CACHE PATH "Tesseract install prefix" FORCE)
-  endif()
-  if(NOT VISIPILOT_LEPTONICA_ROOT
-     AND EXISTS "${VISIPILOT_DEPS_ROOT}/leptonica-install")
-    set(VISIPILOT_LEPTONICA_ROOT "${VISIPILOT_DEPS_ROOT}/leptonica-install"
-        CACHE PATH "Leptonica install prefix" FORCE)
-  elseif(NOT VISIPILOT_LEPTONICA_ROOT
-         AND EXISTS "${CMAKE_SOURCE_DIR}/build/_deps/leptonica-install")
-    set(VISIPILOT_LEPTONICA_ROOT "${CMAKE_SOURCE_DIR}/build/_deps/leptonica-install"
-        CACHE PATH "Leptonica install prefix" FORCE)
-  endif()
-  if(VISIPILOT_TESSERACT_ROOT)
-    list(APPEND CMAKE_PREFIX_PATH "${VISIPILOT_TESSERACT_ROOT}")
-  endif()
-  if(VISIPILOT_LEPTONICA_ROOT)
-    list(APPEND CMAKE_PREFIX_PATH "${VISIPILOT_LEPTONICA_ROOT}")
-  endif()
-  find_package(Tesseract CONFIG QUIET)
-  find_package(Leptonica CONFIG QUIET)
-  if(Tesseract_FOUND AND Leptonica_FOUND)
-    message(STATUS "Tesseract ${Tesseract_VERSION} found at ${VISIPILOT_TESSERACT_ROOT}")
-    if(NOT VISIPILOT_TESSDATA_DIR
-       AND EXISTS "${VISIPILOT_DEPS_ROOT}/tessdata")
-      set(VISIPILOT_TESSDATA_DIR "${VISIPILOT_DEPS_ROOT}/tessdata"
-          CACHE PATH "tessdata directory" FORCE)
-    elseif(NOT VISIPILOT_TESSDATA_DIR
-           AND EXISTS "${CMAKE_SOURCE_DIR}/build/_deps/tessdata")
-      set(VISIPILOT_TESSDATA_DIR "${CMAKE_SOURCE_DIR}/build/_deps/tessdata"
-          CACHE PATH "tessdata directory" FORCE)
-    endif()
-  else()
-    message(WARNING "Tesseract/Leptonica not found; OCR will not build")
-  endif()
-endif()
+# OCR is not built in this release. The core library keeps a documented extension
+# seam (src/core/ocr_provider.h) for a future pluggable backend; no third-party OCR
+# dependency is located, linked or compiled here.
 
 add_subdirectory(src/core)
 add_subdirectory(src/platform)

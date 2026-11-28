@@ -10,7 +10,7 @@
  * - **退出码**：0 成功；1 未找到/超时/运行失败；2 用法/参数/IO。文件源读不到或
  *   解码失败属于 IO，按 2 处理；实时捕获失败按 1 处理。
  * - **输出**：文本模式固定为 `match x y w h score`、`click x y`、`type x y`、
- *   `scroll x y delta`、每行一条 OCR 文本；`--json` 用 nlohmann 序列化，字段顺序通过
+ *   `scroll x y delta`；`--json` 用 nlohmann 序列化，字段顺序通过
  *   `ordered_json` 固定，便于脚本解析。
  * - **输入时序**：`click`/`type`/`scroll` 共享八个 `--*-ms` 选项（0–5000，缺省沿用
  *   Settings 的默认值）；`click` 覆盖鼠标四段时序，`type` 额外覆盖按键/逐字符，
@@ -52,9 +52,7 @@
 #include "core/geometry.h"
 #include "core/image.h"
 #include "core/match.h"
-#include "core/ocr.h"
 #include "core/pattern.h"
-#include "core/paths.h"
 #include "core/region.h"
 #include "core/result.h"
 #include "core/screen.h"
@@ -750,14 +748,6 @@ struct CaptureOptions
   bool json = false;
 };
 
-/// `ocr` 的参数。
-struct OcrOptions
-{
-  std::string source;
-  std::string language = "eng";
-  bool json = false;
-};
-
 // ------------------------------------------------------------------ 子命令实现
 
 int command_find(const FindOptions& options, bool json, const std::string& fake_capture,
@@ -1029,69 +1019,6 @@ int command_capture(const CaptureOptions& options, bool json, const std::string&
   return kExitSuccess;
 }
 
-int command_ocr(const OcrOptions& options, bool json, std::ostream& out, std::ostream& err)
-{
-  Result<Image> image = Image::from_file(path_from_utf8(options.source));
-  if (!image)
-  {
-    return report_error(image.error(), json, out, err);
-  }
-
-  // tessdata 解析顺序：settings.json 的 Ocr.dataPath → VISIPILOT_TESSDATA → 构建期默认值
-  // （空路径交给 OcrEngine::initialize，由它读取 VISIPILOT_DEFAULT_TESSDATA_DIR）。
-  const Settings settings = load_settings(app_data_dir() / "settings.json").settings;
-  fs::path data_dir;
-  if (!settings.ocr_data_path.empty())
-  {
-    data_dir = path_from_utf8(settings.ocr_data_path);
-  }
-  else if (const char* from_env = std::getenv("VISIPILOT_TESSDATA");
-           from_env != nullptr && *from_env != '\0')
-  {
-    data_dir = path_from_utf8(from_env);
-  }
-
-  OcrEngine engine;
-  Result<void> initialized = engine.initialize(data_dir, options.language);
-  if (!initialized)
-  {
-    return report_error(initialized.error(), json, out, err);
-  }
-
-  Result<std::vector<TextLine>> lines = engine.lines(image.value());
-  if (!lines)
-  {
-    return report_error(lines.error(), json, out, err);
-  }
-
-  if (json)
-  {
-    Json array = Json::array();
-    for (const TextLine& line : lines.value())
-    {
-      Json value = Json::object();
-      value["x"] = line.rect.x;
-      value["y"] = line.rect.y;
-      value["w"] = line.rect.w;
-      value["h"] = line.rect.h;
-      value["text"] = line.text;
-      value["confidence"] = std::round(line.confidence * 100.0) / 100.0;
-      array.push_back(std::move(value));
-    }
-    Json body = Json::object();
-    body["ok"] = true;
-    body["lines"] = std::move(array);
-    out << body.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << '\n';
-    return kExitSuccess;
-  }
-
-  for (const TextLine& line : lines.value())
-  {
-    out << line.text << '\n';
-  }
-  return kExitSuccess;
-}
-
 int command_version(bool json, std::ostream& out)
 {
   if (json)
@@ -1283,15 +1210,6 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
   capture->add_option("--region", capture_options.region, "Capture region x,y,w,h");
   capture->add_flag("--json", capture_options.json, "Output JSON");
 
-  OcrOptions ocr_options;
-  CLI::App* ocr = app.add_subcommand("ocr", "Recognize text lines in an image");
-  ocr->add_option("--source", ocr_options.source, "Image to recognize")
-      ->required()
-      ->check(existing_file_validator());
-  ocr->add_option("--lang", ocr_options.language, "Tesseract language list (e.g. eng+chi_sim)")
-      ->capture_default_str();
-  ocr->add_flag("--json", ocr_options.json, "Output JSON");
-
   bool run_json = false;
   std::string script;
   CLI::App* run = app.add_subcommand("run", "Run a Sikuli script (available in Step 13)");
@@ -1362,7 +1280,7 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
   // before unknown options, which hides the more useful ExtrasError. Handle the
   // "only global flags" case here instead.
   if (!*version && !*find && !*click && !*type_command && !*scroll && !*wait && !*capture &&
-      !*ocr && !*run)
+      !*run)
   {
     return report_usage_error("no subcommand given", json, out, err);
   }
@@ -1394,10 +1312,6 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
   if (*capture)
   {
     return command_capture(capture_options, json || capture_options.json, fake_capture, out, err);
-  }
-  if (*ocr)
-  {
-    return command_ocr(ocr_options, json || ocr_options.json, out, err);
   }
   if (*run)
   {

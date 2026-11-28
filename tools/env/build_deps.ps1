@@ -1,16 +1,17 @@
 #requires -version 7.0
 <#
 .SYNOPSIS
-    Build the native dependencies (Leptonica, Tesseract, OpenCV) with one
-    MinGW toolchain.
+    Build OpenCV with the MinGW toolchain used by the project.
 
 .DESCRIPTION
-    Produces a self-contained static dependency prefix under
-    build/_deps/mingw1310 by default. Point CMake at it with
-    -DVISIPILOT_DEPS_ROOT=<prefix>; CMakeLists.txt then finds OpenCV, Tesseract,
-    Leptonica and the tessdata files without any hard-coded compiler paths.
+    Produces a self-contained static OpenCV under build/_deps/mingw1310 by default.
+    Point CMake at it with -DVISIPILOT_DEPS_ROOT=<prefix>; CMakeLists.txt then finds
+    OpenCV without any hard-coded compiler paths.
 
-    The same toolchain must compile the dependencies and the project. By default
+    VisiPilot has no text-recognition dependency, so this bootstrap only builds
+    OpenCV (core, imgproc, imgcodecs).
+
+    The same toolchain must compile the dependency and the project. By default
     this script uses the MinGW 13.1 shipped with Qt, which is also what
     CMakePresets.json uses for the full IDE + engine build. Pass
     -ToolchainRoot to use another installed MinGW.
@@ -86,44 +87,14 @@ function Ensure-Source {
     }
 }
 
-$leptonicaSource = Join-Path $sourceRoot 'leptonica-1.87.0'
-$tesseractSource = Join-Path $sourceRoot 'tesseract-5.5.0'
 $opencvSource = Join-Path $sourceRoot 'opencv-4.12.0'
-Ensure-Source $leptonicaSource { python (Join-Path $repoRoot 'tools/env/fetch_ocr_deps.py') --only leptonica,tesseract }
-Ensure-Source $tesseractSource { python (Join-Path $repoRoot 'tools/env/fetch_ocr_deps.py') --only leptonica,tesseract }
 Ensure-Source $opencvSource { python (Join-Path $repoRoot 'tools/env/fetch_opencv.py') }
 
-$leptonicaBuild = Join-Path $DepsRoot 'leptonica-build'
-$leptonicaInstall = Join-Path $DepsRoot 'leptonica-install'
-$tesseractBuild = Join-Path $DepsRoot 'tesseract-build'
-$tesseractInstall = Join-Path $DepsRoot 'tesseract-install'
 $opencvBuild = Join-Path $DepsRoot 'opencv-build'
 
 if ($Clean) {
-    Remove-Item -Recurse -Force -LiteralPath $leptonicaBuild, $tesseractBuild, $opencvBuild -ErrorAction SilentlyContinue
+    Remove-Item -Recurse -Force -LiteralPath $opencvBuild -ErrorAction SilentlyContinue
 }
-
-Invoke-Checked {
-    cmake -S $leptonicaSource -B $leptonicaBuild -G 'MinGW Makefiles' `
-        -DCMAKE_BUILD_TYPE=Release `
-        "-DCMAKE_C_COMPILER=$gcc" "-DCMAKE_CXX_COMPILER=$gxx" "-DCMAKE_MAKE_PROGRAM=$make" `
-        "-DCMAKE_INSTALL_PREFIX=$leptonicaInstall" `
-        -DBUILD_SHARED_LIBS=OFF -DSW_BUILD=OFF
-} 'configure Leptonica'
-Invoke-Checked { cmake --build $leptonicaBuild --parallel $Jobs } 'build Leptonica'
-Invoke-Checked { cmake --install $leptonicaBuild } 'install Leptonica'
-
-Invoke-Checked {
-    cmake -S $tesseractSource -B $tesseractBuild -G 'MinGW Makefiles' `
-        -DCMAKE_BUILD_TYPE=Release `
-        "-DCMAKE_C_COMPILER=$gcc" "-DCMAKE_CXX_COMPILER=$gxx" "-DCMAKE_MAKE_PROGRAM=$make" `
-        "-DCMAKE_PREFIX_PATH=$leptonicaInstall" `
-        "-DCMAKE_INSTALL_PREFIX=$tesseractInstall" `
-        -DBUILD_SHARED_LIBS=OFF -DSW_BUILD=OFF -DBUILD_TRAINING_TOOLS=OFF `
-        -DGRAPHICS_DISABLED=ON -DOPENMP_BUILD=OFF
-} 'configure Tesseract'
-Invoke-Checked { cmake --build $tesseractBuild --parallel $Jobs } 'build Tesseract'
-Invoke-Checked { cmake --install $tesseractBuild } 'install Tesseract'
 
 Invoke-Checked {
     cmake -S $opencvSource -B $opencvBuild -G 'MinGW Makefiles' `

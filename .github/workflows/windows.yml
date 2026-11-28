@@ -35,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install MinGW, CMake, Python, OpenCV and Tesseract
+      - name: Install MinGW, CMake, Python and OpenCV
         uses: msys2/setup-msys2@v2
         with:
           msystem: UCRT64
@@ -45,13 +45,8 @@ jobs:
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-opencv
-            mingw-w64-ucrt-x86_64-tesseract-ocr
-            mingw-w64-ucrt-x86_64-leptonica
             mingw-w64-ucrt-x86_64-python
             mingw-w64-ucrt-x86_64-python-pip
-
-      - name: Fetch tessdata_fast models
-        run: python tools/env/fetch_ocr_deps.py --only tessdata
 
       - name: Configure
         run: >-
@@ -61,8 +56,6 @@ jobs:
           -DCMAKE_MAKE_PROGRAM=ninja
           -DCMAKE_PREFIX_PATH=C:/msys64/ucrt64
           -DVISIPILOT_OPENCV_ROOT=C:/msys64/ucrt64/lib/cmake/opencv4
-          -DVISIPILOT_TESSERACT_ROOT=C:/msys64/ucrt64
-          -DVISIPILOT_TESSDATA_DIR="$(cygpath -w "$PWD/build/_deps/tessdata")"
           "-DVISIPILOT_VERSION_STAGE=0.2"
           -DVISIPILOT_BUILD_BENCH=ON
 
@@ -118,7 +111,6 @@ jobs:
             "-DCMAKE_PREFIX_PATH=$qt" `
             -DVISIPILOT_WITH_IDE=ON `
             -DVISIPILOT_WITH_OPENCV=OFF `
-            -DVISIPILOT_WITH_TESSERACT=OFF `
             -DVISIPILOT_WITH_PYTHON=OFF `
             -DVISIPILOT_BUILD_TESTS=OFF `
             -DVISIPILOT_BUILD_BENCH=OFF
@@ -159,9 +151,6 @@ jobs:
         run: |
           foreach ($path in @(
               "build/_deps/mingw1310/opencv-build/OpenCVConfig.cmake",
-              "build/_deps/mingw1310/tesseract-install/lib/cmake/tesseract/TesseractConfig.cmake",
-              "build/_deps/mingw1310/leptonica-install/lib/cmake/leptonica/LeptonicaConfig.cmake",
-              "build/_deps/tessdata/eng.traineddata",
               "third_party/qt/6.8.3/mingw_64/bin/windeployqt.exe")) {
             if (-not (Test-Path $path)) {
               throw "release runner is missing $path; run tools/env/build_deps.ps1 once"

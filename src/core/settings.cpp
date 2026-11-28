@@ -54,14 +54,13 @@ constexpr std::array<TimingField, 8> kTimingFields{{
 }};
 
 /// 已知的顶层键；用于把不认识的键收进 Settings::extra。
-constexpr std::array<std::string_view, 18> kKnownTopLevelKeys{
-    "format",          "MinSimilarity", "MoveMouseDelay",
-    "ClickDelay",      "WaitScanRate",  "AutoWaitTimeout",
-    "ImagePath",       "Highlight",     "Ocr",
-    "Hotkeys",         "MouseMoveDelayMs",
-    "MouseClickHoldMs", "MouseDoubleClickIntervalMs",
-    "MousePostClickDelayMs", "KeyPressDurationMs",
-    "KeyIntervalMs",   "TextTypingIntervalMs",
+constexpr std::array<std::string_view, 17> kKnownTopLevelKeys{
+    "format",           "MinSimilarity", "MoveMouseDelay",
+    "ClickDelay",       "WaitScanRate",  "AutoWaitTimeout",
+    "ImagePath",        "Highlight",     "Hotkeys",
+    "MouseMoveDelayMs", "MouseClickHoldMs",
+    "MouseDoubleClickIntervalMs", "MousePostClickDelayMs", "KeyPressDurationMs",
+    "KeyIntervalMs",    "TextTypingIntervalMs",
     "ScrollDelayMs"};
 
 std::string to_utf8(const std::filesystem::path& path)
@@ -235,21 +234,12 @@ nlohmann::json unknown_subkeys(const nlohmann::json& value,
   return unknown;
 }
 
-/// 把不认识的顶层键与 Ocr/Hotkeys 的不认识子键收进 extra。
+/// 把不认识的顶层键与 Hotkeys 的不认识子键收进 extra。
 void collect_extra(const nlohmann::json& root, nlohmann::json& extra)
 {
   for (auto entry = root.begin(); entry != root.end(); ++entry)
   {
     const std::string& key = entry.key();
-    if (key == "Ocr")
-    {
-      const nlohmann::json unknown = unknown_subkeys(*entry, {"language", "dataPath"});
-      if (!unknown.empty())
-      {
-        extra[key] = unknown;
-      }
-      continue;
-    }
     if (key == "Hotkeys")
     {
       const nlohmann::json unknown = unknown_subkeys(*entry, {"capture", "abort"});
@@ -275,22 +265,6 @@ void apply_format(const nlohmann::json& root, std::vector<std::string>& warnings
   {
     warnings.push_back("format: unsupported schema version, reading with format 1 semantics");
   }
-}
-
-void apply_ocr(const nlohmann::json& root, Settings& settings, std::vector<std::string>& warnings)
-{
-  const auto entry = root.find("Ocr");
-  if (entry == root.end())
-  {
-    return;
-  }
-  if (!entry->is_object())
-  {
-    warnings.push_back("Ocr: expected an object, keeping the defaults");
-    return;
-  }
-  apply_string(*entry, "language", settings.ocr_language, warnings);
-  apply_string(*entry, "dataPath", settings.ocr_data_path, warnings);
 }
 
 void apply_hotkeys(const nlohmann::json& root, Settings& settings,
@@ -404,7 +378,7 @@ nlohmann::json& ensure_object(nlohmann::json& parent, const char* key)
 
 nlohmann::json to_json(const Settings& settings)
 {
-  // extra 作底：未知键先铺好，已知键随后覆盖，从而保留 Ocr.engine 之类的字段。
+  // extra 作底：未知键先铺好，已知键随后覆盖，从而保留旧版本/未来版本的对象字段。
   nlohmann::json root = settings.extra.is_object() ? settings.extra : nlohmann::json::object();
 
   root["format"] = kFormatVersion;
@@ -425,10 +399,6 @@ nlohmann::json to_json(const Settings& settings)
   {
     root["ImagePath"].push_back(entry);
   }
-
-  nlohmann::json& ocr = ensure_object(root, "Ocr");
-  ocr["language"] = settings.ocr_language;
-  ocr["dataPath"] = settings.ocr_data_path;
 
   nlohmann::json& hotkeys = ensure_object(root, "Hotkeys");
   hotkeys["capture"] = settings.hotkey_capture;
@@ -489,7 +459,6 @@ SettingsLoadResult load_settings(const std::filesystem::path& file)
   apply_number(root, "WaitScanRate", settings.wait_scan_rate, result.warnings);
   apply_number(root, "AutoWaitTimeout", settings.auto_wait_timeout, result.warnings);
   apply_string_array(root, "ImagePath", settings.image_path, result.warnings);
-  apply_ocr(root, settings, result.warnings);
   apply_hotkeys(root, settings, result.warnings);
   apply_boolean(root, "Highlight", settings.highlight, result.warnings);
   apply_input_timing(root, settings, result.warnings);

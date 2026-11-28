@@ -1,6 +1,6 @@
 /**
  * @file  cli_test.cpp
- * @brief Step 12 CLI 单元测试：参数解析、退出码、文件源 find/click/OCR、fake 失败路径。
+ * @brief Step 12 CLI 单元测试：参数解析、退出码、文件源 find/click、fake 失败路径。
  *
  * 覆盖口径：
  * - **参数解析**：`version`/`--version`/`-v`、`--help`/`-h`/无参、子命令帮助、未知参数、
@@ -10,8 +10,6 @@
  *   JSON schema、`--region` 平移、未命中退出码 1、IO 出错退出码 2、`click --source`
  *   只回显坐标（不创建平台对象）、中文路径；
  * - **实时失败路径**：`--backend fake` 下 capture/find/click/wait 的失败退出码与错误码；
- * - **OCR**：真实 Tesseract 识别合成英文行（无 Tesseract 或 tessdata 时 `SKIP`），
- *   以及缺语言模型时的 `OcrUnavailable`；
  * - **占位命令**：`run` 的文本与 JSON 输出、退出码 2；`mcp` 子命令已移除。
  *
  * 临时文件统一放在 `<build>/test-tmp`，每个用例一个子目录并在析构时清理。
@@ -191,15 +189,6 @@ cv::Mat make_source_mat()
   return source;
 }
 
-/// 白底黑字 "VISIPILOT 12345"，供 OCR 用例使用。
-cv::Mat make_text_mat()
-{
-  cv::Mat mat(160, 900, CV_8UC3, cv::Scalar(255, 255, 255));
-  cv::putText(mat, "VISIPILOT 12345", cv::Point(30, 110), cv::FONT_HERSHEY_DUPLEX, 2.5,
-              cv::Scalar(0, 0, 0), 4, cv::LINE_AA);
-  return mat;
-}
-
 /// 写 PNG（带 DPI）；失败时把核心错误打出来。
 void write_png(const fs::path& path, const cv::Mat& mat)
 {
@@ -245,21 +234,6 @@ private:
   std::string old_value_;
   bool had_value_ = false;
 };
-
-/// 构建期默认 tessdata；没有宏时退回环境变量；都没有返回空路径。
-fs::path configured_tessdata()
-{
-#if defined(VISIPILOT_DEFAULT_TESSDATA_DIR)
-  return fs::path{VISIPILOT_DEFAULT_TESSDATA_DIR};
-#else
-  const char* from_env = std::getenv("VISIPILOT_TESSDATA");
-  if (from_env != nullptr && *from_env != '\0')
-  {
-    return fs::path{from_env};
-  }
-  return {};
-#endif
-}
 
 /// 解析 JSON；解析失败时让 Catch2 给出原始输出。
 nlohmann::json parse_json(const std::string& text)
@@ -381,7 +355,6 @@ TEST_CASE("cli: usage errors exit with 2", "[cli][parse]")
     CHECK(run({"click"}).code == 2);
     CHECK(run({"wait"}).code == 2);
     CHECK(run({"capture"}).code == 2);
-    CHECK(run({"ocr"}).code == 2);
     CHECK(run({"run"}).code == 2);
   }
 
@@ -771,125 +744,6 @@ TEST_CASE("cli: fake capture is rejected on a real backend", "[cli][live]")
                                 "--fake-capture", path_to_utf8(fixture.source)});
   CHECK(result.code == 2);
   CHECK(result.err.find("requires the fake backend") != std::string::npos);
-}
-
-TEST_CASE("cli: OCR reads a synthetic image", "[cli][ocr]")
-{
-  const fs::path data_dir = configured_tessdata();
-  if (data_dir.empty() || !fs::is_directory(data_dir))
-  {
-    SKIP("no tessdata directory; set VISIPILOT_TESSDATA or configure with Tesseract");
-  }
-
-  TempDir directory("cli-ocr");
-  const fs::path image = directory.path() / "text.png";
-  write_png(image, make_text_mat());
-
-#if defined(VISIPILOT_HAS_TESSERACT)
-  const CliResult result = run({"ocr", "--source", path_to_utf8(image), "--lang", "eng", "--json"});
-  INFO("stderr: " << result.err);
-  REQUIRE(result.code == 0);
-  const nlohmann::json body = parse_json(result.out);
-  CHECK(body.at("ok").get<bool>());
-  const nlohmann::json& lines = body.at("lines");
-  REQUIRE_FALSE(lines.empty());
-
-  bool found_text = false;
-  for (const nlohmann::json& line : lines)
-  {
-    const std::string text = line.at("text").get<std::string>();
-    CHECK_FALSE(text.empty());
-    CHECK(line.at("x").get<int>() >= 0);
-    CHECK(line.at("y").get<int>() >= 0);
-    CHECK(line.at("w").get<int>() > 0);
-    CHECK(line.at("h").get<int>() > 0);
-    const double confidence = line.at("confidence").get<double>();
-    CHECK(confidence >= 0.0);
-    CHECK(confidence <= 100.0);
-    if (text.find("VISIPILOT") != std::string::npos)
-    {
-      found_text = true;
-    }
-  }
-  CHECK(found_text);
-
-  const CliResult text_mode = run({"ocr", "--source", path_to_utf8(image)});
-  CHECK(text_mode.code == 0);
-  CHECK(text_mode.out.find("VISIPILOT") != std::string::npos);
-#else
-  SKIP("VISIPILOT_HAS_TESSERACT is not defined");
-#endif
-}
-
-TEST_CASE("cli: OCR reports an unavailable language", "[cli][ocr]")
-{
-  TempDir directory("cli-ocr-lang");
-  const fs::path image = directory.path() / "text.png";
-  write_png(image, make_text_mat());
-
-  const CliResult result =
-      run({"ocr", "--source", path_to_utf8(image), "--lang", "zzz_missing", "--json"});
-  CHECK(result.code == 1);
-  const nlohmann::json body = parse_json(result.out);
-  CHECK_FALSE(body.at("ok").get<bool>());
-  CHECK(body.at("error").at("code").get<std::string>() == "OcrUnavailable");
-}
-
-TEST_CASE("cli: OCR rejects a corrupt image", "[cli][ocr]")
-{
-  TempDir directory("cli-ocr-corrupt");
-  const fs::path image = directory.path() / "corrupt.png";
-  write_corrupt(image);
-
-  const CliResult result = run({"ocr", "--source", path_to_utf8(image), "--json"});
-  CHECK(result.code == 2);
-  const nlohmann::json body = parse_json(result.out);
-  CHECK(body.at("error").at("code").get<std::string>() == "ImageDecodeFailed");
-}
-
-TEST_CASE("cli: OCR resolves tessdata from settings and environment", "[cli][ocr]")
-{
-  const fs::path data_dir = configured_tessdata();
-  if (data_dir.empty() || !fs::is_directory(data_dir))
-  {
-    SKIP("no tessdata directory; set VISIPILOT_TESSDATA or configure with Tesseract");
-  }
-
-#if defined(VISIPILOT_HAS_TESSERACT)
-  TempDir directory("cli-ocr-data");
-  const fs::path image = directory.path() / "text.png";
-  write_png(image, make_text_mat());
-
-  SECTION("settings Ocr.dataPath")
-  {
-    const fs::path appdata = directory.path() / "appdata";
-    const fs::path settings_dir = appdata / "VisiPilot";
-    fs::create_directories(settings_dir);
-    nlohmann::json settings;
-    settings["format"] = 1;
-    settings["Ocr"] = {{"dataPath", path_to_utf8(data_dir)}};
-    std::ofstream(settings_dir / "settings.json") << settings.dump(2);
-
-    ScopedEnvironment environment("APPDATA", path_to_utf8(appdata));
-    const CliResult result = run({"ocr", "--source", path_to_utf8(image), "--json"});
-    INFO("stderr: " << result.err);
-    CHECK(result.code == 0);
-  }
-
-  SECTION("VISIPILOT_TESSDATA")
-  {
-    const fs::path appdata = directory.path() / "empty-appdata";
-    fs::create_directories(appdata);
-    ScopedEnvironment appdata_environment("APPDATA", path_to_utf8(appdata));
-    ScopedEnvironment tessdata_environment("VISIPILOT_TESSDATA", path_to_utf8(data_dir));
-
-    const CliResult result = run({"ocr", "--source", path_to_utf8(image), "--json"});
-    INFO("stderr: " << result.err);
-    CHECK(result.code == 0);
-  }
-#else
-  SKIP("VISIPILOT_HAS_TESSERACT is not defined");
-#endif
 }
 
 TEST_CASE("cli: input timing options are documented and validated", "[cli][timing]")

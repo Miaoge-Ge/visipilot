@@ -33,8 +33,6 @@ inline constexpr char kLanguage[] = "general/language";
 inline constexpr char kPythonExecutable[] = "general/pythonExecutable";
 inline constexpr char kPythonPath[] = "general/pythonPath";
 inline constexpr char kTabWidth[] = "general/tabWidth";
-inline constexpr char kOcrDataPath[] = "ocr/tessdataPath";
-inline constexpr char kOcrLanguages[] = "ocr/languages";
 inline constexpr char kHotkeyRun[] = "hotkeys/run";
 inline constexpr char kHotkeyStop[] = "hotkeys/stop";
 inline constexpr char kHotkeyScreenshot[] = "hotkeys/screenshot";
@@ -56,7 +54,6 @@ namespace defaults
 {
 inline constexpr char kTheme[] = "dark";
 inline constexpr char kLanguage[] = "zh_CN";
-inline constexpr char kOcrLanguages[] = "chi_sim+eng";
 inline constexpr char kPythonExecutable[] = "python";
 inline constexpr char kRunHotkey[] = "Ctrl+F5";
 inline constexpr char kStopHotkey[] = "Alt+Shift+C";
@@ -140,7 +137,6 @@ public slots:
 private:
   void buildUi();
   QWidget* createGeneralTab();
-  QWidget* createOcrTab();
   QWidget* createHotkeysTab();
   QWidget* createInputTimingTab();
   void loadSettings();
@@ -149,7 +145,6 @@ private:
   void retranslateCombo(QComboBox* combo, const QStringList& texts);
   void choosePythonExecutable();
   void choosePythonPath();
-  void chooseTessdataDirectory();
 
   QTabWidget* tabs_ = nullptr;
   QLabel* themeLabel_ = nullptr;
@@ -165,12 +160,6 @@ private:
   QLineEdit* pythonPathEdit_ = nullptr;
   QPushButton* pythonPathBrowseButton_ = nullptr;
   QLabel* pythonHint_ = nullptr;
-  QLabel* tessdataLabel_ = nullptr;
-  QLineEdit* tessdataPathEdit_ = nullptr;
-  QPushButton* tessdataBrowseButton_ = nullptr;
-  QLabel* ocrLanguagesLabel_ = nullptr;
-  QLineEdit* ocrLanguagesEdit_ = nullptr;
-  QLabel* ocrHint_ = nullptr;
   QLabel* runHotkeyLabel_ = nullptr;
   QLabel* stopHotkeyLabel_ = nullptr;
   QLabel* screenshotHotkeyLabel_ = nullptr;

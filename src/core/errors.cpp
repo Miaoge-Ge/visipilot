@@ -58,8 +58,6 @@ std::string_view to_string(ErrorCode code) noexcept
     return "InputBlocked";
   case ErrorCode::PermissionDenied:
     return "PermissionDenied";
-  case ErrorCode::OcrUnavailable:
-    return "OcrUnavailable";
   case ErrorCode::ScriptError:
     return "ScriptError";
   case ErrorCode::InvalidArgument:

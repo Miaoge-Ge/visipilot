@@ -5,8 +5,7 @@
  * 本文件是 Step 13 的全部 C++ 侧实现：一个进程级 `Runtime`（平台后端 + 设置 +
  * `AutomationActor` + `Screen`）、脚本可见的类（`Screen`/`Region`/`Pattern`/`Match`/
  * `Color`/`Location`/`Offset`/`Settings`/`ImagePath`/`Key`）、模块级便捷函数，以及
- * 不依赖桌面的纯函数（`find_in_image` / `read_text_in_image`，供 CI 测试真实匹配与
- * 真实 OCR）。
+ * 不依赖桌面的纯函数（`find_in_image`，供 CI 测试真实匹配）。
  *
  * ## 装配顺序（与 CLI / docs/03-architecture.md §10 一致）
  *
@@ -22,7 +21,7 @@
  *
  * ## GIL
  *
- * 捕获、模板匹配、等待、OCR 都是阻塞调用：这些调用在进入前把需要的 Python 参数
+ * 捕获、模板匹配、等待都是阻塞调用：这些调用在进入前把需要的 Python 参数
  * 转成 C++ 值，再 `py::gil_scoped_release` 释放 GIL，返回后重新持有 GIL 再构造
  * Python 对象。**释放期间不持有任何 `py::object`**，也不抛 Python 异常。
  *
@@ -59,7 +58,6 @@
 #include "core/image.h"
 #include "core/image_path.h"
 #include "core/match.h"
-#include "core/ocr.h"
 #include "core/pattern.h"
 #include "core/paths.h"
 #include "core/project.h"
@@ -67,7 +65,6 @@
 #include "core/screen.h"
 #include "core/screen_image.h"
 #include "core/settings.h"
-#include "core/text_search.h"
 #include "visipilot/core/version.h"
 #include "platform/backend.h"
 #include "platform/factory.h"
@@ -718,19 +715,6 @@ py::dict match_dict(const Match& match)
   return value;
 }
 
-/// @brief 文本行转 dict（坐标是逻辑像素）。
-py::dict text_line_dict(const TextLine& line)
-{
-  py::dict value;
-  value["x"] = line.rect.x;
-  value["y"] = line.rect.y;
-  value["w"] = line.rect.w;
-  value["h"] = line.rect.h;
-  value["text"] = line.text;
-  value["confidence"] = line.confidence;
-  return value;
-}
-
 /// @brief 矩形转 dict。
 py::dict rect_dict(const Rect& rect)
 {
@@ -740,16 +724,6 @@ py::dict rect_dict(const Rect& rect)
   value["w"] = rect.w;
   value["h"] = rect.h;
   return value;
-}
-
-/// @brief 捕获帧里的物理像素矩形换算成逻辑屏幕坐标（与 `core/region.cpp` 一致）。
-Rect to_logical_rect(Rect pixels, const ScreenImage& shot)
-{
-  const double scale =
-      static_cast<double>(shot.logical_dpi) / static_cast<double>(shot.image.dpi());
-  const auto scaled = [scale](int value) { return static_cast<int>(std::lround(value * scale)); };
-  return Rect{shot.logical_rect.x + scaled(pixels.x), shot.logical_rect.y + scaled(pixels.y),
-              scaled(pixels.w), scaled(pixels.h)};
 }
 
 // ---------------------------------------------------------------------------
@@ -865,69 +839,6 @@ Result<Color> color_impl(const RegionTarget& target)
   return region.getColor();
 }
 
-/// @brief 解析 tessdata 目录：设置 → `VISIPILOT_TESSDATA` → 构建期默认值（空路径）。
-fs::path ocr_data_dir()
-{
-  const Settings& settings = runtime().settings();
-  if (!settings.ocr_data_path.empty())
-  {
-    return path_from_utf8(settings.ocr_data_path);
-  }
-  if (const char* from_env = std::getenv("VISIPILOT_TESSDATA");
-      from_env != nullptr && *from_env != '\0')
-  {
-    return path_from_utf8(from_env);
-  }
-  return {};
-}
-
-/// @brief 在截图上做行级 OCR，并把坐标换算成逻辑屏幕坐标。
-Result<std::vector<TextLine>> ocr_region_impl(const RegionTarget& target, const std::string& lang)
-{
-  VISIPILOT_TRY(auto shot, target.ref.screen->capture(target.rect));
-  OcrEngine engine;
-  const Result<void> initialized = engine.initialize(ocr_data_dir(), lang);
-  if (!initialized.has_value())
-  {
-    return initialized.error();
-  }
-  VISIPILOT_TRY(auto lines, engine.lines(shot.image));
-  for (TextLine& line : lines)
-  {
-    line.rect = to_logical_rect(line.rect, shot);
-  }
-  return lines;
-}
-
-/// @brief OCR 结果拼成多行文本（脚本里 `readText()` 的返回值）。
-Result<std::string> read_text_impl(const RegionTarget& target, const std::string& lang)
-{
-  VISIPILOT_TRY(auto lines, ocr_region_impl(target, lang));
-  std::string text;
-  for (const TextLine& line : lines)
-  {
-    if (!text.empty())
-    {
-      text.push_back('\n');
-    }
-    text += line.text;
-  }
-  return text;
-}
-
-/// @brief 在目标区域里找第一行包含 `needle` 的文本。
-Result<TextLine> find_text_impl(const RegionTarget& target, const std::string& needle,
-                                const std::string& lang)
-{
-  VISIPILOT_TRY(auto lines, ocr_region_impl(target, lang));
-  VISIPILOT_TRY(auto found, visipilot::find_text(lines, needle));
-  if (!found.has_value())
-  {
-    return Error{ErrorCode::NotFound, "text not found: '" + needle + "'"};
-  }
-  return *found;
-}
-
 /// @brief 纯函数：在两张磁盘图片之间做模板匹配。
 Result<Match> find_in_image_impl(const std::string& source_path, const std::string& target_path,
                                  double similarity, const std::string& algorithm)
@@ -945,20 +856,6 @@ Result<Match> find_in_image_impl(const std::string& source_path, const std::stri
                  "no match for '" + target_path + "' in '" + source_path + "'"};
   }
   return matches.front();
-}
-
-/// @brief 纯函数：对磁盘图片做行级 OCR。
-Result<std::vector<TextLine>> read_text_in_image_impl(const std::string& path,
-                                                      const std::string& lang)
-{
-  VISIPILOT_TRY(auto image, Image::from_file(path_from_utf8(path)));
-  OcrEngine engine;
-  const Result<void> initialized = engine.initialize(ocr_data_dir(), lang);
-  if (!initialized.has_value())
-  {
-    return initialized.error();
-  }
-  return engine.lines(image);
 }
 
 // ---------------------------------------------------------------------------
@@ -1164,25 +1061,6 @@ PyColor color_target(const RegionTarget& target)
     throw_error(color.error());
   }
   return PyColor{color.value().r, color.value().g, color.value().b};
-}
-
-/**
- * @brief 把 `read_text`/`find_text` 的 `region` 参数转成操作目标。
- * @param value `None`（整屏）或 `Region` 实例。
- * @return 操作目标。
- */
-RegionTarget target_from_region(py::handle value)
-{
-  if (value.is_none())
-  {
-    ScreenRef ref = runtime().require_screen();
-    return RegionTarget{ref, ref.screen->getBounds(), fs::path{}};
-  }
-  if (py::isinstance<PyRegion>(value))
-  {
-    return value.cast<PyRegion*>()->target();
-  }
-  throw py::type_error("region must be None or a Region");
 }
 
 /// @brief 输入文本到当前焦点（不点击）。
@@ -1532,7 +1410,7 @@ void bind_settings(py::module_& module)
   py::class_<SettingsTag>(module, "Settings",
                           "Global settings (static properties, like SikuliX Settings).\n\n"
                           "MinSimilarity, MoveMouseDelay, ClickDelay, WaitScanRate,\n"
-                          "AutoWaitTimeout, OcrLanguage, MouseMoveDelayMs, MouseClickHoldMs,\n"
+                          "AutoWaitTimeout, MouseMoveDelayMs, MouseClickHoldMs,\n"
                           "MouseDoubleClickIntervalMs, MousePostClickDelayMs, KeyPressDurationMs,\n"
                           "KeyIntervalMs, TextTypingIntervalMs, ScrollDelayMs.")
       .def_property_static(
@@ -1555,10 +1433,6 @@ void bind_settings(py::module_& module)
           "AutoWaitTimeout", [](py::object) { return runtime().settings().auto_wait_timeout; },
           [](py::object, double value)
           { mutate_settings([value](Settings& settings) { settings.auto_wait_timeout = value; }); })
-      .def_property_static(
-          "OcrLanguage", [](py::object) { return runtime().settings().ocr_language; },
-          [](py::object, const std::string& value)
-          { mutate_settings([value](Settings& settings) { settings.ocr_language = value; }); })
       .def_property_static(
           "MouseMoveDelayMs",
           [](py::object) { return runtime().settings().mouse_move_delay_ms; },
@@ -1709,28 +1583,6 @@ void bind_functions(py::module_& module)
       py::arg("algorithm") = "",
       "Match a template file inside a source image file (no desktop needed).\n\n"
       "algorithm may be 'auto', 'sqdiff', 'ccorr' or 'ccoeff'.");
-  module.def(
-      "read_text_in_image",
-      [](const std::string& path, const std::string& lang)
-      {
-        Result<std::vector<TextLine>> lines = [&]() -> Result<std::vector<TextLine>>
-        {
-          py::gil_scoped_release release;
-          return read_text_in_image_impl(path, lang);
-        }();
-        if (!lines.has_value())
-        {
-          throw_error(lines.error());
-        }
-        py::list result;
-        for (const TextLine& line : lines.value())
-        {
-          result.append(text_line_dict(line));
-        }
-        return result;
-      },
-      py::arg("path"), py::arg("lang") = "eng",
-      "Run line-level OCR on an image file (no desktop needed).");
 
   module.def(
       "capture",
@@ -1832,72 +1684,6 @@ void bind_functions(py::module_& module)
              "Type UTF-8 text into the focused window (no click).");
   module.def("paste", &type_global, py::arg("text"),
              "Paste text into the focused window (v1: same as type_text).");
-  module.def(
-      "read_text",
-      [](py::object region)
-      {
-        const RegionTarget target = target_from_region(region);
-        const std::string lang = runtime().settings().ocr_language;
-        Result<std::string> text = [&]() -> Result<std::string>
-        {
-          py::gil_scoped_release release;
-          return read_text_impl(target, lang);
-        }();
-        if (!text.has_value())
-        {
-          throw_error(text.error());
-        }
-        return text.value();
-      },
-      py::arg("region") = py::none(),
-      "OCR the given Region (or the whole screen) and return the text.");
-  module.def(
-      "read_text_lines",
-      [](py::object region)
-      {
-        const RegionTarget target = target_from_region(region);
-        const std::string lang = runtime().settings().ocr_language;
-        Result<std::vector<TextLine>> lines = [&]() -> Result<std::vector<TextLine>>
-        {
-          py::gil_scoped_release release;
-          return ocr_region_impl(target, lang);
-        }();
-        if (!lines.has_value())
-        {
-          throw_error(lines.error());
-        }
-        py::list result;
-        for (const TextLine& line : lines.value())
-        {
-          result.append(text_line_dict(line));
-        }
-        return result;
-      },
-      py::arg("region") = py::none(),
-      "OCR the given Region (or the whole screen) and return line dicts.");
-  module.def(
-      "find_text",
-      [](const std::string& needle, py::object region)
-      {
-        const RegionTarget target = target_from_region(region);
-        const std::string lang = runtime().settings().ocr_language;
-        Result<TextLine> line = [&]() -> Result<TextLine>
-        {
-          py::gil_scoped_release release;
-          return find_text_impl(target, needle, lang);
-        }();
-        if (!line.has_value())
-        {
-          throw_error(line.error());
-        }
-        Match match;
-        match.rect = line.value().rect;
-        match.score = line.value().confidence / 100.0;
-        ScreenRef ref = target.ref;
-        return py::cast(make_py_match(match, ref));
-      },
-      py::arg("text"), py::arg("region") = py::none(),
-      "Find the first OCR line containing the given text.");
 
   module.attr("__version__") = py::str(std::string{visipilot::version_string()});
 }

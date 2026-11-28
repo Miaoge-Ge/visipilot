@@ -89,7 +89,7 @@ public:
   explicit MainWindow(QWidget* parent = nullptr);
   ~MainWindow() override;
 
-  // Re-reads theme, language and OCR settings; used after the preferences
+  // Re-reads theme and language settings; used after the preferences
   // dialog closes (accepted or cancelled).
   void applyPreferences();
 
@@ -172,7 +172,6 @@ private:
   QLabel* welcomeBody_ = nullptr;
   QLabel* welcomeHint_ = nullptr;
   QLabel* readyLabel_ = nullptr;
-  QLabel* ocrLabel_ = nullptr;
   QLabel* lastRunLabel_ = nullptr;
   QLabel* hotkeyLabel_ = nullptr;
   QMenu* fileMenu_ = nullptr;

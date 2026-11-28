@@ -36,7 +36,6 @@ enum class ErrorCode
   Timeout,           ///< 等待超时
   InputBlocked,      ///< 输入被 UIPI/完整性级别拦截
   PermissionDenied,  ///< 权限不足（文件、注册表、目录）
-  OcrUnavailable,    ///< OCR 引擎或语言数据不可用
   ScriptError,       ///< 脚本执行错误
   InvalidArgument,   ///< 调用参数非法（越界、格式错误、空值）
 };
@@ -47,11 +46,11 @@ enum class ErrorCode
  * 新增错误码时必须同步本列表：测试用它遍历所有取值，保证 `to_string` 没有遗漏；
  * 长度也由测试断言，漏改会直接失败而不是悄悄少测一条分支。
  */
-inline constexpr std::array<ErrorCode, 12> k_all_error_codes{
+inline constexpr std::array<ErrorCode, 11> k_all_error_codes{
     ErrorCode::NotInitialized,    ErrorCode::ScreenUnavailable, ErrorCode::CaptureFailed,
     ErrorCode::ImageDecodeFailed, ErrorCode::TemplateInvalid,   ErrorCode::NotFound,
     ErrorCode::Timeout,           ErrorCode::InputBlocked,      ErrorCode::PermissionDenied,
-    ErrorCode::OcrUnavailable,    ErrorCode::ScriptError,       ErrorCode::InvalidArgument,
+    ErrorCode::ScriptError,       ErrorCode::InvalidArgument,
 };
 
 /**

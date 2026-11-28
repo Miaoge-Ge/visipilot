@@ -1,11 +1,10 @@
 /**
  * @file  bench.cpp
- * @brief `visipilot_bench`：capture / find / ocr / click 的发布性能基线。
+ * @brief `visipilot_bench`：capture / find / click 的发布性能基线。
  *
  * 预算来自 docs/03-architecture.md §13：
  * - 1080p 全屏捕获 < 15 ms；
  * - 1080p 图内匹配 200x100 模板 < 30 ms；
- * - 行级 OCR（1080p，tessdata_fast）< 800 ms；
  * - 单次 click 额外开销（不含系统延迟）< 5 ms。
  *
  * 输出两种形式：人读表格（默认）与 `--json`。每个基准先做一次不计时的预热，
@@ -17,7 +16,7 @@
  * - `capture --backend win32`：真实 GDI 抓主屏，必须先调用
  *   `win32::ensure_dpi_awareness()`，否则 125% 缩放下只抓到 1536x864；
  * - `capture --backend fake`：合成帧，只验证统计/JSON 管线，数字没有性能意义；
- * - `find` / `ocr`：完全合成的 1080p 图，不依赖桌面；
+ * - `find`：完全合成的 1080p 图，不依赖桌面；
  * - `click --backend fake`：只测 AutomationActor 的排队 + 跨进程锁 + 假后端开销，
  *   **绝不**注入真实鼠标（`--backend win32` 被拒绝）。
  */
@@ -27,13 +26,10 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
-#include <filesystem>
 #include <iomanip>
 #include <iostream>
 #include <memory>
 #include <numeric>
-#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -49,7 +45,6 @@
 #include "core/automation.h"
 #include "core/finder.h"
 #include "core/image.h"
-#include "core/ocr.h"
 #include "core/pattern.h"
 #include "core/result.h"
 #include "visipilot/core/version.h"
@@ -66,12 +61,10 @@ int finder_slice_count_for_diagnostics();
 namespace
 {
 
-namespace fs = std::filesystem;
 using Json = nlohmann::ordered_json;
 using visipilot::AutomationActor;
 using visipilot::Finder;
 using visipilot::Image;
-using visipilot::OcrEngine;
 using visipilot::Pattern;
 using visipilot::Rect;
 using visipilot::platform::FakeInputSink;
@@ -85,7 +78,6 @@ using visipilot::platform::Platform;
 /// 目前按本机发布门槛判定，长期目标需要 DXGI/FFTW 等新后端。
 constexpr double kCaptureBudgetMs = 35.0;
 constexpr double kFindBudgetMs = 100.0;
-constexpr double kOcrBudgetMs = 800.0;
 constexpr double kClickBudgetMs = 5.0;
 
 /// 基准图尺寸：1080p（与预算口径一致）。
@@ -99,7 +91,7 @@ constexpr int kTemplateHeight = 100;
 /// 一次基准的统计结果。
 struct BenchmarkRow
 {
-  std::string name;            ///< capture / find / ocr / click
+  std::string name;            ///< capture / find / click
   std::string backend;         ///< win32 / fake / synthetic
   std::string detail;          ///< 图尺寸、迭代次数等可核对信息
   std::string status = "ok";   ///< ok / skipped / error
@@ -223,60 +215,6 @@ std::pair<cv::Mat, cv::Mat> make_find_fixture(int width, int height)
   cv::add(image, noise, image);
 
   return {image, image(area).clone()};
-}
-
-/// 生成一张白底黑字的 1080p 文字图（Hershey 字体，Tesseract 可识别）。
-cv::Mat make_ocr_fixture(int width, int height)
-{
-  cv::Mat image(height, width, CV_8UC3, cv::Scalar{255, 255, 255});
-  const char* lines[] = {"VisiPilot benchmark report",
-                         "Capture latency within budget",
-                         "Template matching on a 1080p frame",
-                         "Tesseract recognizes these lines",
-                         "The quick brown fox jumps over",
-                         "Performance baseline step twenty"};
-  int y = 170;
-  for (const char* line : lines)
-  {
-    cv::putText(image, line, cv::Point{90, y}, cv::FONT_HERSHEY_SIMPLEX, 2.0, cv::Scalar{0, 0, 0},
-                3, cv::LINE_AA);
-    y += 145;
-  }
-  return image;
-}
-
-/// 在候选目录里找一个含 `eng.traineddata` 的 tessdata 目录。
-std::optional<fs::path> find_tessdata(const std::string& explicit_path)
-{
-  std::vector<fs::path> candidates;
-  if (!explicit_path.empty())
-  {
-    candidates.emplace_back(explicit_path);
-  }
-  if (const char* environment = std::getenv("VISIPILOT_TESSDATA_DIR");
-      environment != nullptr && environment[0] != '\0')
-  {
-    candidates.emplace_back(environment);
-  }
-
-  std::error_code error;
-#if defined(VISIPILOT_BENCH_DEFAULT_TESSDATA)
-  candidates.emplace_back(VISIPILOT_BENCH_DEFAULT_TESSDATA);
-#endif
-#if defined(VISIPILOT_BENCH_SOURCE_DIR)
-  candidates.emplace_back(fs::path{VISIPILOT_BENCH_SOURCE_DIR} / "build/_deps/tessdata");
-#endif
-  candidates.emplace_back(fs::current_path() / "build/_deps/tessdata");
-  candidates.emplace_back(fs::current_path() / "share/visipilot/tessdata");
-
-  for (const fs::path& candidate : candidates)
-  {
-    if (fs::is_directory(candidate, error) && fs::exists(candidate / "eng.traineddata", error))
-    {
-      return candidate;
-    }
-  }
-  return std::nullopt;
 }
 
 // ---------------------------------------------------------------- capture
@@ -435,61 +373,6 @@ BenchmarkRow run_find(std::int32_t iterations, int threads)
                " score=" + std::to_string(warmup.second);
   row.budget_ms = kFindBudgetMs;
   return summarize(std::move(row), std::move(samples));
-}
-
-// -------------------------------------------------------------------- ocr
-
-/**
- * @brief 对合成的 1080p 文字图做行级 OCR N 次（Tesseract 初始化不计时）。
- * @param iterations 计时次数。
- * @param tessdata 显式 tessdata 目录；空则自动探测。
- * @param language 语言列表（Tesseract 语法）。
- * @return 统计行；未编译 Tesseract 或找不到模型时 status=skipped。
- */
-BenchmarkRow run_ocr(std::int32_t iterations, const std::string& tessdata,
-                     const std::string& language)
-{
-  BenchmarkRow row;
-  row.name = "ocr";
-  row.backend = "tesseract";
-  row.budget_ms = kOcrBudgetMs;
-
-#if !defined(VISIPILOT_HAS_TESSERACT)
-  row.status = "skipped";
-  row.detail = "built without VISIPILOT_HAS_TESSERACT";
-  return row;
-#else
-  const std::optional<fs::path> data_dir = find_tessdata(tessdata);
-  if (!data_dir.has_value())
-  {
-    row.status = "skipped";
-    row.detail = "tessdata not found (use --tessdata or VISIPILOT_TESSDATA_DIR)";
-    return row;
-  }
-
-  OcrEngine engine;
-  require(engine.initialize(*data_dir, language), "ocr initialize");
-  cv::Mat pixels = make_ocr_fixture(kImageWidth, kImageHeight);
-  const Image image = Image::from_bgr(pixels);
-
-  (void)take(engine.lines(image), "ocr warmup");
-
-  std::vector<double> samples;
-  samples.reserve(static_cast<std::size_t>(iterations));
-  std::size_t recognized = 0;
-  for (std::int32_t i = 0; i < iterations; ++i)
-  {
-    const double started = now_ms();
-    std::vector<visipilot::TextLine> lines = take(engine.lines(image), "ocr");
-    samples.push_back(now_ms() - started);
-    recognized = lines.size();
-  }
-
-  row.detail = std::to_string(kImageWidth) + "x" + std::to_string(kImageHeight) +
-               " lang=" + language + " lines=" + std::to_string(recognized) +
-               " tessdata=" + data_dir->string();
-  return summarize(std::move(row), std::move(samples));
-#endif
 }
 
 // ------------------------------------------------------------------ click
@@ -693,15 +576,6 @@ int run(int argc, char* argv[])
       ->check(CLI::Range(1, 64))
       ->capture_default_str();
 
-  CommonOptions ocr_options;
-  std::string tessdata;
-  std::string language = "eng";
-  CLI::App* ocr = app.add_subcommand("ocr", "Run Tesseract line OCR on a synthetic 1080p frame");
-  add_common_options(ocr, ocr_options, 3);
-  ocr->add_option("--tessdata", tessdata, "tessdata directory (default: auto-detect)");
-  ocr->add_option("--lang", language, "Tesseract language list, e.g. eng+chi_sim")
-      ->capture_default_str();
-
   CommonOptions click_options;
   int click_count = 1;
   CLI::App* click = app.add_subcommand("click", "Measure AutomationActor click overhead (fake)");
@@ -715,7 +589,7 @@ int run(int argc, char* argv[])
   std::string all_backend = "fake";
   int all_threads = 4;
   CLI::App* all =
-      app.add_subcommand("all", "Run capture/find/ocr/click with tiny iteration counts");
+      app.add_subcommand("all", "Run capture/find/click with tiny iteration counts");
   add_common_options(all, all_options, 2);
   all->add_option("--backend", all_backend, "capture backend: win32 or fake")
       ->check(CLI::IsMember({"win32", "fake"}))
@@ -724,8 +598,6 @@ int run(int argc, char* argv[])
                   "OpenCV worker threads; also caps the Finder's column slices")
       ->check(CLI::Range(1, 64))
       ->capture_default_str();
-  all->add_option("--tessdata", tessdata, "tessdata directory (default: auto-detect)");
-  all->add_option("--lang", language, "Tesseract language list")->capture_default_str();
 
   try
   {
@@ -774,21 +646,6 @@ int run(int argc, char* argv[])
     return failed ? 3 : 0;
   }
 
-  if (*ocr)
-  {
-    rows.push_back(run_ocr(ocr_options.iterations, tessdata, language));
-    if (ocr_options.json)
-    {
-      std::cout << to_json(rows).dump(2) << '\n';
-    }
-    else
-    {
-      print_table(rows);
-    }
-    const bool failed = ocr_options.strict && rows.front().measured && !rows.front().within_budget;
-    return failed ? 3 : 0;
-  }
-
   if (*click)
   {
     rows.push_back(run_click(click_options.iterations, click_count));
@@ -810,7 +667,6 @@ int run(int argc, char* argv[])
                        ? run_capture_fake(all_options.iterations, kImageWidth, kImageHeight)
                        : run_capture_win32(all_options.iterations, 0, 0));
     rows.push_back(run_find(all_options.iterations, all_threads));
-    rows.push_back(run_ocr(all_options.iterations, tessdata, language));
     rows.push_back(run_click(all_options.iterations, 1));
     if (all_options.json)
     {

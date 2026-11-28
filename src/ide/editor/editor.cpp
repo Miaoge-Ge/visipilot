@@ -892,6 +892,16 @@ void Editor::editImageSettings(int position)
 
   ImageSettingsDialog dialog(current, this);
   dialog.setPreviewContext(targetPath, preview.filePath, engine);
+  bool appliedLive = false;
+  connect(&dialog, &ImageSettingsDialog::applied, this,
+          [&](const ImageSettings& setting)
+          {
+            if (setting != current)
+            {
+              setImageSettings(objectPosition, setting);
+              appliedLive = true;
+            }
+          });
 
   if (!preview.isValid())
   {
@@ -926,6 +936,12 @@ void Editor::editImageSettings(int position)
   }
   if (result != QDialog::Accepted)
   {
+    // Apply is live; Cancel restores the settings captured when the dialog
+    // opened. OK keeps the last live-applied values.
+    if (appliedLive)
+    {
+      setImageSettings(objectPosition, current);
+    }
     return;
   }
   const ImageSettings updated = dialog.settings();

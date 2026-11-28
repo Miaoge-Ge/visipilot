@@ -10,7 +10,7 @@
       2. build the engine, tests, Qt IDE and `visipilot_bench` with one MinGW 13.1
          toolchain (run tools/env/build_deps.ps1 once first);
       3. run CTest (release, with TEMP inside the build tree);
-      4. stage bin/ + python/ + share/visipilot/tessdata/ + docs + licenses;
+      4. stage bin/ + python/ + docs + licenses;
       5. deploy the Qt IDE with windeployqt and the matching MinGW runtime;
       6. zip the directory, extract it to a scratch directory and smoke-test
          `visipilot version`, `import visipilot`, the offscreen IDE self-test and
@@ -239,7 +239,6 @@ $binDir = Join-Path $stageDir "bin"
 # Flat import layout: visipilot/, sikuli.py and _visipilot.pyd live at the package
 # root, so `python -m visipilot.runner` works from there without PYTHONPATH.
 $pythonDir = $stageDir
-$tessdataDir = Join-Path $stageDir "share/visipilot/tessdata"
 $docsDir = Join-Path $stageDir "docs"
 $licensesDir = Join-Path $stageDir "licenses"
 
@@ -250,17 +249,8 @@ foreach ($tool in @("cmake", "python"))
 }
 Assert-Condition (Test-Path (Join-Path $script:MinGwBin "g++.exe")) `
   "MinGW g++ not found at $script:MinGwBin"
-Assert-Condition (Test-Path (Join-Path $script:Root "build/_deps/tessdata/eng.traineddata")) `
-  "tessdata not found under build/_deps/tessdata"
-foreach ($dependency in @(
-    "build/_deps/mingw1310/opencv-build/OpenCVConfig.cmake",
-    "build/_deps/mingw1310/tesseract-install/lib/cmake/tesseract/TesseractConfig.cmake",
-    "build/_deps/mingw1310/leptonica-install/lib/cmake/leptonica/LeptonicaConfig.cmake"
-  ))
-{
-  Assert-Condition (Test-Path (Join-Path $script:Root $dependency)) `
-    "missing $dependency; run tools/env/build_deps.ps1 first"
-}
+Assert-Condition (Test-Path (Join-Path $script:Root "build/_deps/mingw1310/opencv-build/OpenCVConfig.cmake")) `
+  "missing build/_deps/mingw1310/opencv-build/OpenCVConfig.cmake; run tools/env/build_deps.ps1 first"
 
 $ideSource = $null
 $launcherSource = Join-Path $script:BuildDir "src/launcher/VisiPilot.exe"
@@ -322,14 +312,14 @@ if (Test-Path -LiteralPath $zipPath)
 {
   Remove-StageSafe -Path $zipPath
 }
-foreach ($directory in @($stageDir, $binDir, $pythonDir, $tessdataDir, $docsDir, $licensesDir))
+foreach ($directory in @($stageDir, $binDir, $pythonDir, $licensesDir))
 {
   New-Item -ItemType Directory -Force -Path $directory | Out-Null
 }
 
 Copy-Item -LiteralPath $engineExe -Destination $binDir
 
-# Release binaries carry the static OpenCV/Tesseract symbol tables; stripping the
+# Release binaries carry the static OpenCV symbol tables; stripping the
 # copies keeps the unpacked package under the docs/03 §10 120 MB budget without
 # touching the build tree.
 $strip = Join-Path $script:MinGwBin "strip.exe"
@@ -355,9 +345,6 @@ if (Test-Path -LiteralPath $strip)
 Get-ChildItem -LiteralPath $pythonDir -Recurse -Directory -Filter "__pycache__" -ErrorAction SilentlyContinue |
   ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force }
 
-Get-ChildItem -LiteralPath (Join-Path $script:Root "build/_deps/tessdata") -Filter "*.traineddata" |
-  ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $tessdataDir }
-
 Copy-Item -LiteralPath (Join-Path $script:Root "README.md") -Destination $stageDir
 if (Test-Path -LiteralPath (Join-Path $script:Root "README.zh-CN.md"))
 {
@@ -370,6 +357,7 @@ Copy-Item -LiteralPath (Join-Path $script:Root "LICENSE") -Destination $stageDir
 # Optional documentation tree (removed in the VisiPilot rebrand).
 if (Test-Path -LiteralPath (Join-Path $script:Root "docs"))
 {
+  New-Item -ItemType Directory -Force -Path $docsDir | Out-Null
   Get-ChildItem -LiteralPath (Join-Path $script:Root "docs") -Filter "*.md" |
     ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $docsDir }
 }
@@ -463,12 +451,12 @@ Qt IDE:  $qtVersion (MinGW 13.1, MSVCRT, dynamically deployed)
 Python:  $pythonVersion (the _visipilot.pyd targets the CPython 3.15 ABI)
 CMake:   $((& cmake --version | Select-Object -First 1))
 Stage:   $Stage
-Layout:  VisiPilot.exe bin/ visipilot/ share/visipilot/tessdata/ docs/ licenses/
+Layout:  VisiPilot.exe bin/ visipilot/ docs/ licenses/
 NOTE:    Double-click VisiPilot.exe for a console-free IDE start (it runs
          bin/visipilot-ide.exe with the portable environment set).
          bin/visipilot-ide.exe needs the Qt6*.dll and platforms/ files next to it.
-         For OCR and Python imports set VISIPILOT_TESSDATA and VISIPILOT_PYTHON_DIR
-         (visipilot.cmd does both) or configure them in the IDE preferences.
+         For Python imports set VISIPILOT_PYTHON_DIR (visipilot.cmd does it) or
+         configure it in the IDE preferences.
 "@
 Set-Content -LiteralPath (Join-Path $stageDir "BUILD-INFO.txt") -Value $buildInfo -Encoding utf8
 
@@ -502,14 +490,10 @@ these work without setting PYTHONPATH:
 
 From another working directory, add this package root to PYTHONPATH:
     set PYTHONPATH=%CD%;%PYTHONPATH%
-    set VISIPILOT_TESSDATA=%CD%\share\visipilot\tessdata
 
 The visipilot.cmd, visipilot-ide.cmd and visipilot-run.cmd launchers
 in this directory set the right variables for you; bin\visipilot.exe remains
 usable directly for capture/find/click.
-
-Tesseract data: share\visipilot\tessdata contains eng, chi_sim, fra, spa and hin
-from tessdata_fast.
 
 Known limitations: UAC secure desktop and higher-integrity windows cannot be
 captured or driven (documented in docs/03-architecture.md section 11).
@@ -519,7 +503,6 @@ Set-Content -LiteralPath (Join-Path $stageDir "README-PORTABLE.txt") -Value $por
 $engineLauncher = @"
 @echo off
 setlocal
-set "VISIPILOT_TESSDATA=%~dp0share\visipilot\tessdata"
 set "VISIPILOT_PYTHON_DIR=%~dp0"
 set "PYTHONPATH=%~dp0;%PYTHONPATH%"
 "%~dp0bin\visipilot.exe" %*
@@ -530,7 +513,6 @@ Set-Content -LiteralPath (Join-Path $stageDir "visipilot.cmd") -Value $engineLau
 $ideLauncher = @"
 @echo off
 setlocal
-set "VISIPILOT_TESSDATA=%~dp0share\visipilot\tessdata"
 set "VISIPILOT_PYTHON_DIR=%~dp0"
 set "VISIPILOT_PYTHONPATH=%~dp0"
 "%~dp0bin\visipilot-ide.exe" %*
@@ -544,7 +526,6 @@ if (-not $SkipIde)
 $runLauncher = @"
 @echo off
 setlocal
-set "VISIPILOT_TESSDATA=%~dp0share\visipilot\tessdata"
 set "VISIPILOT_PYTHON_DIR=%~dp0"
 set "PYTHONPATH=%~dp0;%PYTHONPATH%"
 python -m visipilot.runner %*
@@ -570,7 +551,6 @@ $required = @(
   "_visipilot.pyd",
   "sikuli.py",
   "visipilot/__init__.py",
-  "share/visipilot/tessdata/eng.traineddata",
   "LICENSE", "NOTICE", "README.md", "CHANGELOG.md"
 )
 if (-not $SkipIde)

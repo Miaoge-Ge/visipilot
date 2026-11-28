@@ -868,12 +868,10 @@ void MainWindow::createConsoleDock()
 void MainWindow::createStatusBar()
 {
   readyLabel_ = new QLabel(this);
-  ocrLabel_ = new QLabel(this);
   hotkeyLabel_ = new QLabel(this);
   lastRunLabel_ = new QLabel(this);
   statusBar()->addWidget(readyLabel_, 1);
   statusBar()->addPermanentWidget(hotkeyLabel_);
-  statusBar()->addPermanentWidget(ocrLabel_);
   statusBar()->addPermanentWidget(lastRunLabel_);
   statusBar()->setSizeGripEnabled(true);
 }
@@ -942,7 +940,6 @@ void MainWindow::retranslateUi()
   }
 
   readyLabel_->setText(localized(Text::StatusReady));
-  ocrLabel_->setText(localized(Text::StatusOcr));
   if (currentRunName_.isEmpty())
   {
     lastRunLabel_->setText(localized(Text::StatusLastRun));

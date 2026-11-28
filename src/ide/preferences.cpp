@@ -249,7 +249,6 @@ void PreferencesDialog::buildUi()
   tabs_ = new QTabWidget(this);
   tabs_->setObjectName(QStringLiteral("preferencesTabs"));
   tabs_->addTab(createGeneralTab(), QString());
-  tabs_->addTab(createOcrTab(), QString());
   tabs_->addTab(createHotkeysTab(), QString());
   tabs_->addTab(createInputTimingTab(), QString());
   layout->addWidget(tabs_, 1);
@@ -341,46 +340,6 @@ QWidget* PreferencesDialog::createGeneralTab()
           &PreferencesDialog::choosePythonExecutable);
   connect(pythonPathBrowseButton_, &QPushButton::clicked, this,
           &PreferencesDialog::choosePythonPath);
-  return page;
-}
-
-QWidget* PreferencesDialog::createOcrTab()
-{
-  auto* page = new QWidget(this);
-  auto* pageLayout = new QVBoxLayout(page);
-  pageLayout->setContentsMargins(16, 16, 16, 12);
-  pageLayout->setSpacing(10);
-
-  auto* form = new QFormLayout;
-  form->setSpacing(12);
-  form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-  form->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-
-  tessdataLabel_ = new QLabel(page);
-  auto* tessdataRow = new QWidget(page);
-  auto* tessdataLayout = new QHBoxLayout(tessdataRow);
-  tessdataLayout->setContentsMargins(0, 0, 0, 0);
-  tessdataLayout->setSpacing(8);
-  tessdataPathEdit_ = new QLineEdit(tessdataRow);
-  tessdataBrowseButton_ = new QPushButton(tessdataRow);
-  tessdataLayout->addWidget(tessdataPathEdit_, 1);
-  tessdataLayout->addWidget(tessdataBrowseButton_);
-  form->addRow(tessdataLabel_, tessdataRow);
-
-  ocrLanguagesLabel_ = new QLabel(page);
-  ocrLanguagesEdit_ = new QLineEdit(page);
-  form->addRow(ocrLanguagesLabel_, ocrLanguagesEdit_);
-
-  ocrHint_ = new QLabel(page);
-  ocrHint_->setObjectName(QStringLiteral("hintLabel"));
-  ocrHint_->setWordWrap(true);
-
-  pageLayout->addLayout(form);
-  pageLayout->addWidget(ocrHint_);
-  pageLayout->addStretch(1);
-
-  connect(tessdataBrowseButton_, &QPushButton::clicked, this,
-          &PreferencesDialog::chooseTessdataDirectory);
   return page;
 }
 
@@ -481,14 +440,6 @@ void PreferencesDialog::loadSettings()
       settings.value(QString::fromLatin1(settings_key::kPythonPath)).toString().trimmed());
   pythonPathEdit_->setPlaceholderText(detectPythonPath());
 
-  tessdataPathEdit_->setText(
-      settings.value(QString::fromLatin1(settings_key::kOcrDataPath)).toString().trimmed());
-  ocrLanguagesEdit_->setText(settings
-                                 .value(QString::fromLatin1(settings_key::kOcrLanguages),
-                                        QString::fromLatin1(defaults::kOcrLanguages))
-                                 .toString()
-                                 .trimmed());
-
   runHotkeyEdit_->setKeySequence(
       QKeySequence(settings
                        .value(QString::fromLatin1(settings_key::kHotkeyRun),
@@ -530,10 +481,6 @@ void PreferencesDialog::saveSettings()
                     pythonExecutableEdit_->text().trimmed());
   settings.setValue(QString::fromLatin1(settings_key::kPythonPath),
                     pythonPathEdit_->text().trimmed());
-  settings.setValue(QString::fromLatin1(settings_key::kOcrDataPath),
-                    tessdataPathEdit_->text().trimmed());
-  settings.setValue(QString::fromLatin1(settings_key::kOcrLanguages),
-                    ocrLanguagesEdit_->text().trimmed());
   settings.setValue(QString::fromLatin1(settings_key::kHotkeyRun),
                     runHotkeyEdit_->keySequence().toString(QKeySequence::PortableText));
   settings.setValue(QString::fromLatin1(settings_key::kHotkeyStop),
@@ -553,9 +500,8 @@ void PreferencesDialog::retranslateUi()
 {
   setWindowTitle(localized(Text::PrefsTitle));
   tabs_->setTabText(0, localized(Text::PrefsTabGeneral));
-  tabs_->setTabText(1, localized(Text::PrefsTabOcr));
-  tabs_->setTabText(2, localized(Text::PrefsTabHotkeys));
-  tabs_->setTabText(3, localized(Text::PrefsTabInput));
+  tabs_->setTabText(1, localized(Text::PrefsTabHotkeys));
+  tabs_->setTabText(2, localized(Text::PrefsTabInput));
 
   themeLabel_->setText(localized(Text::PrefsTheme));
   languageLabel_->setText(localized(Text::PrefsLanguage));
@@ -566,11 +512,6 @@ void PreferencesDialog::retranslateUi()
   pythonPathLabel_->setText(localized(Text::PrefsPythonPath));
   pythonPathBrowseButton_->setText(localized(Text::PrefsBrowse));
   pythonHint_->setText(localized(Text::PrefsPythonHint));
-
-  tessdataLabel_->setText(localized(Text::PrefsOcrDataPath));
-  tessdataBrowseButton_->setText(localized(Text::PrefsBrowse));
-  ocrLanguagesLabel_->setText(localized(Text::PrefsOcrLanguages));
-  ocrHint_->setText(localized(Text::PrefsOcrHint));
 
   runHotkeyLabel_->setText(localized(Text::PrefsHotkeysRun));
   stopHotkeyLabel_->setText(localized(Text::PrefsHotkeysStop));
@@ -625,16 +566,6 @@ void PreferencesDialog::choosePythonPath()
   if (!path.isEmpty())
   {
     pythonPathEdit_->setText(QDir::toNativeSeparators(path));
-  }
-}
-
-void PreferencesDialog::chooseTessdataDirectory()
-{
-  const QString path = QFileDialog::getExistingDirectory(this, localized(Text::SelectTessdataTitle),
-                                                         tessdataPathEdit_->text());
-  if (!path.isEmpty())
-  {
-    tessdataPathEdit_->setText(QDir::toNativeSeparators(path));
   }
 }
 

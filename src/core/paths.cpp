@@ -33,7 +33,6 @@ constexpr const wchar_t* kLocalAppDataVariable = L"LOCALAPPDATA";
 constexpr const wchar_t* kUserProfileVariable = L"USERPROFILE";
 constexpr const wchar_t* kHomeDriveVariable = L"HOMEDRIVE";
 constexpr const wchar_t* kHomePathVariable = L"HOMEPATH";
-constexpr const wchar_t* kTessdataVariable = L"VISIPILOT_TESSDATA";
 constexpr const wchar_t* kPythonDirVariable = L"VISIPILOT_PYTHON_DIR";
 
 #if defined(_WIN32)
@@ -137,15 +136,6 @@ std::filesystem::path local_data_dir()
 std::filesystem::path log_dir()
 {
   return local_data_dir() / "logs";
-}
-
-std::filesystem::path tessdata_dir()
-{
-  if (const auto override_dir = environment_path(kTessdataVariable))
-  {
-    return *override_dir;
-  }
-  return local_data_dir() / "tessdata";
 }
 
 std::filesystem::path python_dir()

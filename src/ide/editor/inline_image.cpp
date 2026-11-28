@@ -27,7 +27,10 @@
 #include <QProcess>
 #include <QPushButton>
 #include <QScreen>
+#include <QSignalBlocker>
 #include <QSlider>
+#include <QSpinBox>
+#include <QTabWidget>
 #include <QTextCharFormat>
 #include <QTextDocument>
 #include <QUrl>
@@ -517,6 +520,23 @@ void ImagePreviewWidget::paintEvent(QPaintEvent* event)
   painter.drawRect(match);
   painter.setBrush(Qt::NoBrush);
 
+  // Selection handles: eight small white squares with the match colour border,
+  // mirroring the reference image's crop frame.
+  const qreal handle = 7.0;
+  const QList<QPointF> handles = {
+      match.topLeft(), QPointF(match.center().x(), match.top()), match.topRight(),
+      QPointF(match.right(), match.center().y()), match.bottomRight(),
+      QPointF(match.center().x(), match.bottom()), match.bottomLeft(),
+      QPointF(match.left(), match.center().y())};
+  for (const QPointF& point : handles)
+  {
+    const QRectF square(point.x() - handle / 2.0, point.y() - handle / 2.0, handle, handle);
+    painter.setPen(QPen(color, 1.0));
+    painter.setBrush(QColor(255, 255, 255, 235));
+    painter.drawRect(square);
+  }
+  painter.setBrush(Qt::NoBrush);
+
   if (targetSet_)
   {
     drawCrosshair(painter, QPointF(widgetPointForDesktop(target_)),
@@ -791,16 +811,16 @@ ImageSettingsDialog::ImageSettingsDialog(const ImageSettings& settings, QWidget*
 {
   setObjectName(QStringLiteral("imageSettingsDialog"));
   setWindowTitle(localized(Text::ImageSettingsTitle));
-  setMinimumSize(760, 680);
+  setMinimumSize(900, 760);
   setSizeGripEnabled(true);
   offsetX_ = qBound(kMinImageOffset, settings.offsetX, kMaxImageOffset);
   offsetY_ = qBound(kMinImageOffset, settings.offsetY, kMaxImageOffset);
 
   auto* layout = new QVBoxLayout(this);
-  layout->setContentsMargins(20, 18, 20, 18);
-  layout->setSpacing(12);
+  layout->setContentsMargins(18, 16, 18, 16);
+  layout->setSpacing(10);
   auto* form = new QFormLayout();
-  form->setSpacing(10);
+  form->setSpacing(8);
   form->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
   form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 
@@ -814,28 +834,6 @@ ImageSettingsDialog::ImageSettingsDialog(const ImageSettings& settings, QWidget*
   pathRow->addWidget(browseButton);
   form->addRow(localized(Text::ImageSettingsPath), pathRow);
 
-  auto* similarityRow = new QHBoxLayout();
-  similaritySlider_ = new QSlider(Qt::Horizontal, this);
-  similaritySlider_->setObjectName(QStringLiteral("imageSimilaritySlider"));
-  similaritySlider_->setRange(qRound(kMinImageSimilarity * 100.0),
-                              qRound(kMaxImageSimilarity * 100.0));
-  similaritySlider_->setSingleStep(1);
-  similaritySlider_->setPageStep(1);
-  similaritySlider_->setTracking(true);
-  similaritySlider_->setTickPosition(QSlider::NoTicks);
-  similaritySlider_->setTickInterval(0);
-  const int initialSimilarity =
-      qBound(similaritySlider_->minimum(), qRound(settings.similarity * 100.0),
-             similaritySlider_->maximum());
-  similaritySlider_->setValue(initialSimilarity);
-  similarityValueLabel_ = new QLabel(QString::number(initialSimilarity / 100.0, 'f', 2), this);
-  similarityValueLabel_->setObjectName(QStringLiteral("imageSimilarityValue"));
-  similarityValueLabel_->setMinimumWidth(42);
-  similarityValueLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-  similarityRow->addWidget(similaritySlider_, 1);
-  similarityRow->addWidget(similarityValueLabel_);
-  form->addRow(localized(Text::ImageSettingsSimilarity), similarityRow);
-
   algorithmCombo_ = new QComboBox(this);
   algorithmCombo_->setObjectName(QStringLiteral("imageAlgorithmCombo"));
   const QStringList algorithms = engineAlgorithms();
@@ -846,39 +844,132 @@ ImageSettingsDialog::ImageSettingsDialog(const ImageSettings& settings, QWidget*
   algorithmCombo_->setCurrentIndex(0);
   form->addRow(localized(Text::PreviewAlgorithm), algorithmCombo_);
 
-  offsetXLabel_ = new QLabel(QString::number(offsetX_), this);
-  offsetXLabel_->setObjectName(QStringLiteral("imageOffsetXLabel"));
-  offsetXLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-  form->addRow(localized(Text::ImageSettingsOffsetX), offsetXLabel_);
-
-  offsetYLabel_ = new QLabel(QString::number(offsetY_), this);
-  offsetYLabel_->setObjectName(QStringLiteral("imageOffsetYLabel"));
-  offsetYLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-  form->addRow(localized(Text::ImageSettingsOffsetY), offsetYLabel_);
-
   exactCheck_ = new QCheckBox(localized(Text::ImageSettingsExact), this);
   exactCheck_->setObjectName(QStringLiteral("imageExactCheck"));
   exactCheck_->setChecked(settings.exact);
   form->addRow(QString(), exactCheck_);
+  layout->addLayout(form);
 
-  preview_ = new ImagePreviewWidget(this);
+  tabs_ = new QTabWidget(this);
+  tabs_->setObjectName(QStringLiteral("imageSettingsTabs"));
+  tabs_->setDocumentMode(true);
+
+  // --- Match preview tab -------------------------------------------------
+  auto* previewTab = new QWidget(tabs_);
+  auto* previewLayout = new QVBoxLayout(previewTab);
+  previewLayout->setContentsMargins(10, 10, 10, 10);
+  previewLayout->setSpacing(8);
+
+  preview_ = new ImagePreviewWidget(previewTab);
   preview_->setObjectName(QStringLiteral("imagePreview"));
-  preview_->setMinimumHeight(320);
+  preview_->setMinimumHeight(420);
+  previewLayout->addWidget(preview_, 1);
 
-  previewStatusLabel_ = new QLabel(this);
+  previewStatusLabel_ = new QLabel(previewTab);
   previewStatusLabel_->setObjectName(QStringLiteral("imagePreviewStatus"));
   previewStatusLabel_->setWordWrap(true);
   previewStatusLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
-  clickInfoLabel_ = new QLabel(this);
+  clickInfoLabel_ = new QLabel(previewTab);
   clickInfoLabel_->setObjectName(QStringLiteral("imageClickInfo"));
   clickInfoLabel_->setWordWrap(true);
   clickInfoLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
-  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+  auto* similarityRow = new QHBoxLayout();
+  similarityRow->setSpacing(10);
+  similaritySlider_ = new QSlider(Qt::Horizontal, previewTab);
+  similaritySlider_->setObjectName(QStringLiteral("imageSimilaritySlider"));
+  similaritySlider_->setRange(qRound(kMinImageSimilarity * 100.0),
+                              qRound(kMaxImageSimilarity * 100.0));
+  similaritySlider_->setSingleStep(1);
+  similaritySlider_->setPageStep(1);
+  similaritySlider_->setTracking(true);
+  similaritySlider_->setTickPosition(QSlider::TicksBelow);
+  similaritySlider_->setTickInterval(5);
+  similaritySlider_->setStyleSheet(QStringLiteral(
+      "QSlider::groove:horizontal{height:6px;border-radius:3px;"
+      "background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #f7b7c8,stop:0.5 #e86f9f,stop:1 #b23f72);}"
+      "QSlider::handle:horizontal{width:14px;margin:-5px 0;border-radius:7px;"
+      "background:#ffffff;border:1px solid #b23f72;}"));
+  const int initialSimilarity =
+      qBound(similaritySlider_->minimum(), qRound(settings.similarity * 100.0),
+             similaritySlider_->maximum());
+  similaritySlider_->setValue(initialSimilarity);
+  similarityValueLabel_ = new QLabel(QString::number(initialSimilarity / 100.0, 'f', 2), previewTab);
+  similarityValueLabel_->setObjectName(QStringLiteral("imageSimilarityValue"));
+  similarityValueLabel_->setMinimumWidth(44);
+  similarityValueLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+  previewScoreLabel_ = new QLabel(previewTab);
+  previewScoreLabel_->setObjectName(QStringLiteral("imagePreviewScore"));
+  previewScoreLabel_->setMinimumWidth(100);
+  previewScoreLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+  similarityRow->addWidget(similaritySlider_, 1);
+  similarityRow->addWidget(similarityValueLabel_);
+  similarityRow->addWidget(previewScoreLabel_);
+
+  previewLayout->addWidget(previewStatusLabel_);
+  previewLayout->addLayout(similarityRow);
+  previewLayout->addWidget(clickInfoLabel_);
+  tabs_->addTab(previewTab, localized(Text::ImageSettingsMatchTab));
+
+  // --- Target offset tab -------------------------------------------------
+  auto* offsetTab = new QWidget(tabs_);
+  auto* offsetLayout = new QVBoxLayout(offsetTab);
+  offsetLayout->setContentsMargins(10, 10, 10, 10);
+  offsetLayout->setSpacing(8);
+
+  offsetPreview_ = new ImagePreviewWidget(offsetTab);
+  offsetPreview_->setObjectName(QStringLiteral("imageOffsetPreview"));
+  offsetPreview_->setMinimumHeight(360);
+  offsetLayout->addWidget(offsetPreview_, 1);
+
+  auto* offsetRow = new QHBoxLayout();
+  offsetRow->setSpacing(8);
+  auto* offsetTitle = new QLabel(localized(Text::ImageSettingsOffsetTab), offsetTab);
+  offsetTitle->setObjectName(QStringLiteral("imageOffsetTitle"));
+  offsetXSpin_ = new QSpinBox(offsetTab);
+  offsetXSpin_->setObjectName(QStringLiteral("imageOffsetXSpin"));
+  offsetXSpin_->setRange(kMinImageOffset, kMaxImageOffset);
+  offsetXSpin_->setValue(offsetX_);
+  offsetYSpin_ = new QSpinBox(offsetTab);
+  offsetYSpin_->setObjectName(QStringLiteral("imageOffsetYSpin"));
+  offsetYSpin_->setRange(kMinImageOffset, kMaxImageOffset);
+  offsetYSpin_->setValue(offsetY_);
+  offsetRow->addWidget(offsetTitle);
+  offsetRow->addWidget(new QLabel(QStringLiteral("X:"), offsetTab));
+  offsetRow->addWidget(offsetXSpin_);
+  offsetRow->addWidget(new QLabel(QStringLiteral("Y:"), offsetTab));
+  offsetRow->addWidget(offsetYSpin_);
+  offsetRow->addStretch(1);
+  offsetLayout->addLayout(offsetRow);
+
+  auto* offsetHint = new QLabel(localized(Text::ImageSettingsOffsetHint), offsetTab);
+  offsetHint->setObjectName(QStringLiteral("imageOffsetHint"));
+  offsetHint->setWordWrap(true);
+  offsetLayout->addWidget(offsetHint);
+
+  // Kept for the existing self-test contract; the spin boxes are the visible
+  // editors now, so the labels are only the programmatic mirror.
+  offsetXLabel_ = new QLabel(QString::number(offsetX_), offsetTab);
+  offsetXLabel_->setObjectName(QStringLiteral("imageOffsetXLabel"));
+  offsetXLabel_->setVisible(false);
+  offsetYLabel_ = new QLabel(QString::number(offsetY_), offsetTab);
+  offsetYLabel_->setObjectName(QStringLiteral("imageOffsetYLabel"));
+  offsetYLabel_->setVisible(false);
+  offsetLayout->addWidget(offsetXLabel_);
+  offsetLayout->addWidget(offsetYLabel_);
+  tabs_->addTab(offsetTab, localized(Text::ImageSettingsOffsetTab));
+
+  auto* buttons = new QDialogButtonBox(
+      QDialogButtonBox::Ok | QDialogButtonBox::Apply | QDialogButtonBox::Cancel, this);
+  buttons_ = buttons;
   if (auto* ok = buttons->button(QDialogButtonBox::Ok))
   {
     ok->setText(localized(Text::PrefsOk));
+  }
+  if (auto* apply = buttons->button(QDialogButtonBox::Apply))
+  {
+    apply->setText(localized(Text::ImageSettingsApply));
   }
   if (auto* cancel = buttons->button(QDialogButtonBox::Cancel))
   {
@@ -886,11 +977,16 @@ ImageSettingsDialog::ImageSettingsDialog(const ImageSettings& settings, QWidget*
   }
   connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+  connect(buttons, &QDialogButtonBox::clicked, this,
+          [this](QAbstractButton* button)
+          {
+            if (buttons_ != nullptr && button == buttons_->button(QDialogButtonBox::Apply))
+            {
+              applyCurrentSettings();
+            }
+          });
 
-  layout->addLayout(form);
-  layout->addWidget(preview_, 1);
-  layout->addWidget(previewStatusLabel_);
-  layout->addWidget(clickInfoLabel_);
+  layout->addWidget(tabs_, 1);
   layout->addWidget(buttons);
 
   // The threshold only re-colours the already computed match: it must not
@@ -906,6 +1002,21 @@ ImageSettingsDialog::ImageSettingsDialog(const ImageSettings& settings, QWidget*
           [this](int) { requeryAlgorithm(); });
   connect(preview_, &ImagePreviewWidget::desktopPointClicked, this,
           &ImageSettingsDialog::applyPreviewClick);
+  connect(offsetPreview_, &ImagePreviewWidget::desktopPointClicked, this,
+          &ImageSettingsDialog::applyPreviewClick);
+  auto syncOffsets = [this](int)
+  {
+    offsetX_ = qBound(kMinImageOffset, offsetXSpin_->value(), kMaxImageOffset);
+    offsetY_ = qBound(kMinImageOffset, offsetYSpin_->value(), kMaxImageOffset);
+    if (previewFound_ && !previewDesktopRect_.isEmpty())
+    {
+      targetPoint_ = matchCenter(previewMatchRect_) + QPoint(offsetX_, offsetY_);
+      targetSet_ = true;
+    }
+    refreshPreview();
+  };
+  connect(offsetXSpin_, &QSpinBox::valueChanged, this, syncOffsets);
+  connect(offsetYSpin_, &QSpinBox::valueChanged, this, syncOffsets);
 
   refreshPreview();
 }
@@ -919,6 +1030,11 @@ ImageSettings ImageSettingsDialog::settings() const
   result.offsetY = offsetY_;
   result.exact = exactCheck_->isChecked();
   return result;
+}
+
+void ImageSettingsDialog::applyCurrentSettings()
+{
+  emit applied(settings());
 }
 
 QLineEdit* ImageSettingsDialog::pathEdit() const
@@ -945,6 +1061,21 @@ QLabel* ImageSettingsDialog::offsetXLabel() const
 QLabel* ImageSettingsDialog::offsetYLabel() const
 {
   return offsetYLabel_;
+}
+
+QSpinBox* ImageSettingsDialog::offsetXSpin() const
+{
+  return offsetXSpin_;
+}
+
+QSpinBox* ImageSettingsDialog::offsetYSpin() const
+{
+  return offsetYSpin_;
+}
+
+QTabWidget* ImageSettingsDialog::tabs() const
+{
+  return tabs_;
 }
 
 QCheckBox* ImageSettingsDialog::exactCheck() const
@@ -1077,6 +1208,29 @@ void ImageSettingsDialog::refreshPreview()
     preview_->setPreview(previewImage_, previewDesktopRect_, previewMatchRect_,
                          previewFound_ && available, previewScore_, threshold, targetPoint_,
                          targetSet_ && available);
+  }
+  if (offsetPreview_ != nullptr)
+  {
+    offsetPreview_->setPreview(previewImage_, previewDesktopRect_, previewMatchRect_,
+                               previewFound_ && available, previewScore_, threshold, targetPoint_,
+                               targetSet_ && available);
+  }
+
+  if (previewScoreLabel_ != nullptr)
+  {
+    previewScoreLabel_->setText(
+        localized(Text::ImageSettingsScoreFmt).arg(previewFound_ ? previewScore_ : 0.0, 0, 'f', 2));
+  }
+
+  if (offsetXSpin_ != nullptr && offsetXSpin_->value() != offsetX_)
+  {
+    const QSignalBlocker blocker(offsetXSpin_);
+    offsetXSpin_->setValue(offsetX_);
+  }
+  if (offsetYSpin_ != nullptr && offsetYSpin_->value() != offsetY_)
+  {
+    const QSignalBlocker blocker(offsetYSpin_);
+    offsetYSpin_->setValue(offsetY_);
   }
 
   if (previewStatusLabel_ != nullptr)

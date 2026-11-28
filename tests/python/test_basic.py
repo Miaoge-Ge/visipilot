@@ -6,7 +6,7 @@ Run directly (``python tests/python/test_basic.py``) or through CTest:
 
 The test is plain Python (no pytest) so it works with a bare CPython checkout.
 Desktop-dependent assertions are limited to ``initialize()`` with the fake
-backend; matching and OCR are exercised through the pure file-based helpers.
+backend; matching is exercised through the pure file-based helpers.
 """
 
 from __future__ import annotations
@@ -177,27 +177,23 @@ def check_settings_roundtrip() -> None:
         visipilot.Settings.ClickDelay,
         visipilot.Settings.WaitScanRate,
         visipilot.Settings.AutoWaitTimeout,
-        visipilot.Settings.OcrLanguage,
     )
     visipilot.Settings.MinSimilarity = 0.83
     visipilot.Settings.MoveMouseDelay = 0.25
     visipilot.Settings.ClickDelay = 0.05
     visipilot.Settings.WaitScanRate = 5.0
     visipilot.Settings.AutoWaitTimeout = 1.5
-    visipilot.Settings.OcrLanguage = "eng"
     assert abs(visipilot.Settings.MinSimilarity - 0.83) < 1e-9
     assert abs(visipilot.Settings.MoveMouseDelay - 0.25) < 1e-9
     assert abs(visipilot.Settings.ClickDelay - 0.05) < 1e-9
     assert abs(visipilot.Settings.WaitScanRate - 5.0) < 1e-9
     assert abs(visipilot.Settings.AutoWaitTimeout - 1.5) < 1e-9
-    assert visipilot.Settings.OcrLanguage == "eng"
     (
         visipilot.Settings.MinSimilarity,
         visipilot.Settings.MoveMouseDelay,
         visipilot.Settings.ClickDelay,
         visipilot.Settings.WaitScanRate,
         visipilot.Settings.AutoWaitTimeout,
-        visipilot.Settings.OcrLanguage,
     ) = original
 
 
@@ -312,22 +308,6 @@ def check_find_in_image_algorithm() -> None:
     assert error.code == "InvalidArgument", error.code
 
 
-def check_read_text_in_image() -> None:
-    text_image = demo_file("text.png")
-    try:
-        lines = visipilot.read_text_in_image(text_image, "eng")
-    except visipilot.FindFailed as error:
-        if error.code == "OcrUnavailable":
-            raise SkipTest(f"Tesseract/tessdata unavailable: {error.detail}") from error
-        raise
-    assert lines, "expected at least one OCR line"
-    for line in lines:
-        assert set(line) >= {"x", "y", "w", "h", "text", "confidence"}, line
-    joined = "\n".join(line["text"] for line in lines)
-    assert joined.strip(), "expected non-empty OCR text"
-    assert "12345" in joined, joined
-
-
 def check_not_initialized() -> None:
     target = demo_file("target.png")
     visipilot.shutdown()
@@ -362,7 +342,6 @@ def main() -> int:
         check("find_in_image_hit", check_find_in_image_hit)
         check("find_in_image_algorithm", check_find_in_image_algorithm)
         check("find_in_image_miss", check_find_in_image_miss)
-        check("read_text_in_image", check_read_text_in_image)
         check("not_initialized", check_not_initialized)
 
     visipilot.shutdown()

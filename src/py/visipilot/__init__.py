@@ -42,13 +42,9 @@ from _visipilot import (
     find,
     find_all,
     find_in_image,
-    find_text,
     hover,
     initialize,
     paste,
-    read_text,
-    read_text_in_image,
-    read_text_lines,
     right_click,
     shutdown,
     type_text,
@@ -71,8 +67,6 @@ doubleClick = double_click
 rightClick = right_click
 waitVanish = wait_vanish
 findAll = find_all
-readText = read_text
-findText = find_text
 sleep = _time.sleep
 
 __all__ = [
@@ -95,8 +89,6 @@ __all__ = [
     "capture",
     "find_in_image",
     "initialize",
-    "read_text_in_image",
-    "read_text_lines",
     "shutdown",
     "version",
     # screen actions (snake_case)
@@ -105,10 +97,8 @@ __all__ = [
     "exists",
     "find",
     "find_all",
-    "find_text",
     "hover",
     "paste",
-    "read_text",
     "right_click",
     "type_text",
     "wait",
@@ -116,8 +106,6 @@ __all__ = [
     # SikuliX spelling
     "doubleClick",
     "findAll",
-    "findText",
-    "readText",
     "rightClick",
     "sleep",
     "type",

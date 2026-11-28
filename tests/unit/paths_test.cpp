@@ -125,20 +125,6 @@ TEST_CASE("home fallback uses HOMEDRIVE plus HOMEPATH and then the temp director
   CHECK(visipilot::app_data_dir() == temp_fallback);
 }
 
-TEST_CASE("tessdata_dir prefers VISIPILOT_TESSDATA", "[core][paths]")
-{
-  EnvironmentGuard tessdata(L"VISIPILOT_TESSDATA");
-  EnvironmentGuard local_data(L"LOCALAPPDATA");
-  local_data.set(L"C:\\visipilot-test\\Local");
-
-  tessdata.set(L"C:\\visipilot-test\\tessdata");
-  CHECK(visipilot::tessdata_dir() == path_of(L"C:\\visipilot-test\\tessdata"));
-
-  tessdata.clear();
-  CHECK(visipilot::tessdata_dir() == path_of(L"C:\\visipilot-test\\Local") / "VisiPilot" / "tessdata");
-  CHECK(visipilot::tessdata_dir().is_absolute());
-}
-
 TEST_CASE("python_dir prefers VISIPILOT_PYTHON_DIR over the install directory", "[core][paths]")
 {
   EnvironmentGuard python(L"VISIPILOT_PYTHON_DIR");

@@ -297,15 +297,15 @@ int runEditorSelfTest(const QString& screenshotPath)
                      preferences.tabWidthSpin()->maximum() == 16,
                  QStringLiteral("preferences expose a 1–16 Tab width setting"));
 
-    // Step 25: the mouse/keyboard timing page (fourth tab, eight 0–5000 ms spin boxes).
+    // Step 25: the mouse/keyboard timing page (third tab, eight 0–5000 ms spin boxes).
     auto* preferencesTabs =
         preferences.findChild<QTabWidget*>(QStringLiteral("preferencesTabs"));
-    checks.check(preferencesTabs != nullptr && preferencesTabs->count() == 4,
-                 QStringLiteral("preferences expose four tabs"));
+    checks.check(preferencesTabs != nullptr && preferencesTabs->count() == 3,
+                 QStringLiteral("preferences expose three tabs"));
     checks.check(preferencesTabs != nullptr &&
-                     preferencesTabs->tabText(3) == localized(Text::PrefsTabInput) &&
-                     !preferencesTabs->tabText(3).isEmpty(),
-                 QStringLiteral("fourth preferences tab is the mouse/keyboard page"));
+                     preferencesTabs->tabText(2) == localized(Text::PrefsTabInput) &&
+                     !preferencesTabs->tabText(2).isEmpty(),
+                 QStringLiteral("third preferences tab is the mouse/keyboard page"));
 
     bool allTimingSpins = true;
     for (int index = 0; index < 8; ++index)
@@ -630,9 +630,21 @@ int runEditorSelfTest(const QString& screenshotPath)
     checks.check(dialog.offsetYLabel() != nullptr &&
                      dialog.offsetYLabel()->text() == QStringLiteral("-3"),
                  QStringLiteral("dialog offset Y is a read-only label with the saved value"));
-    checks.check(dialog.findChildren<QSpinBox*>().isEmpty() &&
-                     dialog.findChildren<QDoubleSpinBox*>().isEmpty(),
-                 QStringLiteral("dialog no longer exposes numeric spin boxes"));
+    const QList<QSpinBox*> offsetSpins = dialog.findChildren<QSpinBox*>();
+    checks.check(offsetSpins.size() == 2,
+                 QStringLiteral("dialog exposes X/Y target-offset spin boxes"));
+    checks.check(dialog.findChildren<QDoubleSpinBox*>().isEmpty(),
+                 QStringLiteral("dialog has no double spin box"));
+    checks.check(dialog.offsetXSpin() != nullptr && dialog.offsetXSpin()->value() == 5,
+                 QStringLiteral("dialog offset X spin box has the saved value"));
+    checks.check(dialog.offsetYSpin() != nullptr && dialog.offsetYSpin()->value() == -3,
+                 QStringLiteral("dialog offset Y spin box has the saved value"));
+    checks.check(dialog.tabs() != nullptr && dialog.tabs()->count() == 2,
+                 QStringLiteral("dialog has match-preview and target-offset tabs"));
+    checks.check(dialog.tabs() != nullptr &&
+                     dialog.tabs()->tabText(0) == localized(Text::ImageSettingsMatchTab) &&
+                     dialog.tabs()->tabText(1) == localized(Text::ImageSettingsOffsetTab),
+                 QStringLiteral("dialog tab labels are localized"));
     checks.check(dialog.findChild<QLabel*>(QStringLiteral("imageSettingsHint")) == nullptr,
                  QStringLiteral("dialog no longer shows the explanatory hint paragraph"));
     checks.check(dialog.exactCheck() != nullptr && !dialog.exactCheck()->isChecked(),

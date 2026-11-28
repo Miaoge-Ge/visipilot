@@ -44,14 +44,13 @@ TEST_CASE("errors: to_string maps every code to its documented identifier", "[co
   REQUIRE(visipilot::to_string(ErrorCode::Timeout) == "Timeout");
   REQUIRE(visipilot::to_string(ErrorCode::InputBlocked) == "InputBlocked");
   REQUIRE(visipilot::to_string(ErrorCode::PermissionDenied) == "PermissionDenied");
-  REQUIRE(visipilot::to_string(ErrorCode::OcrUnavailable) == "OcrUnavailable");
   REQUIRE(visipilot::to_string(ErrorCode::ScriptError) == "ScriptError");
   REQUIRE(visipilot::to_string(ErrorCode::InvalidArgument) == "InvalidArgument");
 }
 
 TEST_CASE("errors: k_all_error_codes is complete and maps to unique names", "[core][errors]")
 {
-  REQUIRE(visipilot::k_all_error_codes.size() == 12U);
+  REQUIRE(visipilot::k_all_error_codes.size() == 11U);
 
   std::array<std::string_view, visipilot::k_all_error_codes.size()> names{};
   for (std::size_t index = 0; index < visipilot::k_all_error_codes.size(); ++index)

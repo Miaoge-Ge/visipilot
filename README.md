@@ -4,14 +4,13 @@
 
 [中文](README.zh-CN.md) · [License](LICENSE)
 
-VisiPilot combines screen capture, template matching, OCR, mouse/keyboard automation, global hotkeys and a script IDE in one native Windows application. Scripts are plain Python 3 and run in your existing interpreter.
+VisiPilot combines screen capture, template matching, mouse/keyboard automation, global hotkeys and a script IDE in one native Windows application. Scripts are plain Python 3 and run in your existing interpreter.
 
 ## Features
 
 - **Capture & matching** — GDI capture (DIB zero-copy), similarity thresholds, `auto` / `sqdiff` / `ccorr` / `ccoeff`, multi-scale search, `findAll`, per-monitor DPI handling.
-- **OCR** — line-level text recognition with Tesseract 5 and bundled `tessdata_fast` models (English, Chinese, French, Spanish, Hindi).
 - **Regions & screens** — `Screen`, `Region`, `Pattern`, `Match`, image paths and `.sikuli` project directories.
-- **CLI** — `find`, `click`, `wait`, `capture`, `ocr`, `run`; text or JSON output; file-source mode needs no desktop.
+- **CLI** — `find`, `click`, `wait`, `capture`, `type`, `scroll`, `run`; text or JSON output; file-source mode needs no desktop.
 - **Python API** — `from visipilot import *`; bare `click()`/`type()`/`Key` names are pre-bound by the runner; no `initialize()` call needed.
 - **IDE** — inline screenshots, syntax highlighting, line numbers, file browser, console, script runner, desktop match preview, global hotkeys, light/dark themes, Chinese/English UI.
 - **Input timing** — move delay, press-and-hold duration, double-click interval, post-click delay, key hold/interval, typing interval and scroll delay are configurable from Settings, CLI and Preferences.
@@ -20,7 +19,7 @@ VisiPilot combines screen capture, template matching, OCR, mouse/keyboard automa
 
 ## Build
 
-Requirements: Windows 10/11 x64, CMake ≥ 3.25, Qt 6.8.3 (MinGW 13.1), Python 3.15 x64 for the bindings, and static OpenCV/Tesseract/Leptonica dependencies.
+Requirements: Windows 10/11 x64, CMake ≥ 3.25, Qt 6.8.3 (MinGW 13.1), Python 3.15 x64 for the bindings, and static OpenCV.
 
 ```powershell
 # Qt's MinGW 13.1 toolchain + Qt DLLs must come first on PATH
@@ -48,7 +47,6 @@ pwsh tools/package.ps1
 .\bin\visipilot.exe version
 .\bin\visipilot.exe find --image target.png --source screenshot.png --algorithm ccoeff
 .\bin\visipilot.exe click --image target.png --click-hold-ms 60
-.\bin\visipilot.exe ocr --source text.png --json
 
 # Python
 python -m visipilot.runner script.py
@@ -60,7 +58,6 @@ from visipilot import *
 click("button.png", similar=0.9)
 type("hello")
 wait("done.png", timeout=5)
-print(read_text())
 ```
 
 The runner injects the public names, so a script can also be just:
@@ -99,11 +96,12 @@ VisiPilot.exe                 root launcher (GUI subsystem, no console)
 bin/visipilot.exe             CLI
 bin/visipilot-ide.exe         Qt IDE
 visipilot/  sikuli.py  _visipilot.pyd   Python bindings
-share/visipilot/tessdata/     OCR models
 LICENSE  NOTICE  CHANGELOG.md  README.md  README.zh-CN.md
 ```
 
 Python scripts require CPython 3.15 x64; the interpreter is not bundled.
+
+OCR is intentionally not included in this build. The engine keeps a clean provider seam so an OCR backend can be added later without changing the capture/matching/input layers.
 
 ## Testing
 
@@ -112,7 +110,7 @@ ctest --test-dir build/mingw1310-debug --output-on-failure
 ctest --test-dir build/mingw1310-debug -R "^ide\." --output-on-failure
 ```
 
-The suite covers engine/CLI/Python, Finder algorithms, OCR, DPI fallback, input timing, the IDE editor/preview/file browser and packaging smoke tests.
+The suite covers engine/CLI/Python, Finder algorithms, DPI fallback, input timing, the IDE editor/preview/file browser and packaging smoke tests.
 
 ## License
 

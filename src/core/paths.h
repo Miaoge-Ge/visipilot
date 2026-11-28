@@ -1,6 +1,6 @@
 /**
  * @file  paths.h
- * @brief 配置、日志、tessdata 与 Python 运行时的本地路径解析。
+ * @brief 配置、日志与 Python 运行时的本地路径解析。
  *
  * 所有函数都只做路径拼接与（只读的）环境变量查询，**不创建任何目录**，
  * 也不会因为文件不存在而失败：调用方需要时自己 create_directories。
@@ -35,14 +35,6 @@ namespace visipilot
  * 目录是否已存在由 log::init() 负责创建，本函数只做拼接。
  */
 [[nodiscard]] std::filesystem::path log_dir();
-
-/**
- * @brief Tesseract 语言数据目录。
- *
- * `VISIPILOT_TESSDATA` 环境变量优先（安装包可用它指向随包 tessdata，例如
- * `<安装目录>\share\visipilot\tessdata`）；否则为 local_data_dir() / "tessdata"。
- */
-[[nodiscard]] std::filesystem::path tessdata_dir();
 
 /**
  * @brief 随包 Python 目录。

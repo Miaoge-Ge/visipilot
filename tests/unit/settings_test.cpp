@@ -113,8 +113,6 @@ TEST_CASE("load_settings returns defaults when the file is missing", "[core][set
   CHECK(result.settings.wait_scan_rate == 3.0);
   CHECK(result.settings.auto_wait_timeout == 3.0);
   CHECK(result.settings.image_path.empty());
-  CHECK(result.settings.ocr_language == "eng");
-  CHECK(result.settings.ocr_data_path.empty());
   CHECK(result.settings.highlight);
   CHECK(result.settings.hotkey_capture == "Alt+Shift+2");
   CHECK(result.settings.hotkey_abort == "Alt+Shift+C");
@@ -141,8 +139,6 @@ TEST_CASE("save_settings round-trips every field", "[core][settings]")
   expected.wait_scan_rate = 5.0;
   expected.auto_wait_timeout = 7.5;
   expected.image_path = {"C:\\work\\images", "D:\\shared\\shots"};
-  expected.ocr_language = "eng+chi_sim";
-  expected.ocr_data_path = "C:\\work\\tessdata";
   expected.highlight = false;
   expected.hotkey_capture = "Ctrl+Alt+1";
   expected.hotkey_abort = "Ctrl+Alt+Q";
@@ -154,7 +150,7 @@ TEST_CASE("save_settings round-trips every field", "[core][settings]")
   expected.key_interval_ms = 55;
   expected.text_typing_interval_ms = 5;
   expected.scroll_delay_ms = 65;
-  expected.extra = {{"CustomKey", 42}, {"Ocr", {{"engine", "tesseract"}}}};
+  expected.extra = {{"CustomKey", 42}, {"UnknownSection", {{"engine", "plugin"}}}};
 
   std::string error;
   REQUIRE(visipilot::save_settings(file, expected, &error));
@@ -183,8 +179,6 @@ TEST_CASE("save_settings writes format 1 and the documented keys", "[core][setti
   CHECK(root.contains("WaitScanRate"));
   CHECK(root.contains("AutoWaitTimeout"));
   CHECK(root["ImagePath"].is_array());
-  CHECK(root["Ocr"]["language"] == "eng");
-  CHECK(root["Ocr"]["dataPath"] == "");
   CHECK(root["Highlight"] == true);
   CHECK(root["Hotkeys"]["capture"] == "Alt+Shift+2");
   CHECK(root["Hotkeys"]["abort"] == "Alt+Shift+C");
@@ -206,7 +200,7 @@ TEST_CASE("load_settings keeps unknown keys, including nested ones", "[core][set
   "format": 1,
   "MinSimilarity": 0.5,
   "UnknownTop": {"nested": [1, 2]},
-  "Ocr": {"engine": "tesseract", "language": "deu", "dataPath": "C:\\tess"},
+  "CustomSection": {"engine": "plugin", "mode": "fast"},
   "Hotkeys": {"capture": "Alt+1", "abort": "Alt+2", "extraHotkey": "Alt+3"}
 })");
 
@@ -214,16 +208,14 @@ TEST_CASE("load_settings keeps unknown keys, including nested ones", "[core][set
   REQUIRE(result.ok);
   CHECK(result.warnings.empty());
   CHECK(result.settings.min_similarity == 0.5);
-  CHECK(result.settings.ocr_language == "deu");
-  CHECK(result.settings.ocr_data_path == "C:\\tess");
   CHECK(result.settings.hotkey_capture == "Alt+1");
   CHECK(result.settings.hotkey_abort == "Alt+2");
 
   REQUIRE(result.settings.extra.contains("UnknownTop"));
   CHECK(result.settings.extra["UnknownTop"]["nested"].size() == 2U);
-  REQUIRE(result.settings.extra.contains("Ocr"));
-  CHECK(result.settings.extra["Ocr"]["engine"] == "tesseract");
-  CHECK_FALSE(result.settings.extra["Ocr"].contains("language"));
+  REQUIRE(result.settings.extra.contains("CustomSection"));
+  CHECK(result.settings.extra["CustomSection"]["engine"] == "plugin");
+  CHECK(result.settings.extra["CustomSection"]["mode"] == "fast");
   REQUIRE(result.settings.extra.contains("Hotkeys"));
   CHECK(result.settings.extra["Hotkeys"]["extraHotkey"] == "Alt+3");
   CHECK_FALSE(result.settings.extra["Hotkeys"].contains("capture"));
@@ -272,7 +264,7 @@ TEST_CASE("settings: equality distinguishes every field", "[core][settings]")
   const visipilot::Settings base;
   CHECK(base == visipilot::Settings{});
 
-  // 每次只改一个字段：默认 operator== 的 12 个字段比较必须各自产生"不相等"分支，
+  // 每次只改一个字段：默认 operator== 的每一对字段比较都必须产生"不相等"分支，
   // 否则说明某个字段没有参与比较（或比较被短路掩盖）。
   visipilot::Settings changed = base;
 
@@ -297,14 +289,6 @@ TEST_CASE("settings: equality distinguishes every field", "[core][settings]")
 
   changed = base;
   changed.image_path = {"C:\\images"};
-  CHECK(changed != base);
-
-  changed = base;
-  changed.ocr_language = "chi_sim";
-  CHECK(changed != base);
-
-  changed = base;
-  changed.ocr_data_path = "C:\\tessdata";
   CHECK(changed != base);
 
   changed = base;
@@ -474,7 +458,6 @@ TEST_CASE("load_settings keeps defaults for missing fields", "[core][settings]")
   CHECK(result.settings.min_similarity == 0.9);
   CHECK(result.settings.move_mouse_delay == 0.5);
   CHECK(result.settings.image_path.empty());
-  CHECK(result.settings.ocr_language == "eng");
   CHECK(result.settings.hotkey_capture == "Alt+Shift+2");
   CHECK(result.settings.extra.is_object());
   CHECK(result.settings.extra.empty());
@@ -493,7 +476,6 @@ TEST_CASE("load_settings ignores fields with the wrong type", "[core][settings]"
   "AutoWaitTimeout": {"v": 1},
   "ImagePath": "C:\\images",
   "Highlight": "yes",
-  "Ocr": 5,
   "Hotkeys": "Alt+X"
 })");
 
@@ -501,7 +483,7 @@ TEST_CASE("load_settings ignores fields with the wrong type", "[core][settings]"
 
   REQUIRE(result.ok);
   CHECK(result.settings == visipilot::Settings{});
-  REQUIRE(result.warnings.size() == 10U);
+  REQUIRE(result.warnings.size() == 9U);
   CHECK(result.warnings[0].find("format") != std::string::npos);
 }
 
@@ -537,20 +519,6 @@ TEST_CASE("load_settings warns about an unsupported format version", "[core][set
   const auto current = visipilot::load_settings(file);
   REQUIRE(current.ok);
   CHECK(current.warnings.empty());
-}
-
-TEST_CASE("load_settings ignores a wrong-typed Ocr field", "[core][settings]")
-{
-  TempDir temp;
-  const fs::path file = temp.path() / "settings.json";
-  write_file(file, R"({"Ocr": {"language": 5, "dataPath": true}})");
-
-  const auto result = visipilot::load_settings(file);
-
-  REQUIRE(result.ok);
-  CHECK(result.settings.ocr_language == "eng");
-  CHECK(result.settings.ocr_data_path.empty());
-  REQUIRE(result.warnings.size() == 2U);
 }
 
 TEST_CASE("save_settings reports failures without throwing", "[core][settings]")
@@ -617,21 +585,19 @@ TEST_CASE("save_settings tolerates a non-object extra", "[core][settings]")
   CHECK(result.settings == visipilot::Settings{});
 }
 
-TEST_CASE("save_settings repairs non-object Ocr and Hotkeys in extra", "[core][settings]")
+TEST_CASE("save_settings repairs a non-object Hotkeys in extra", "[core][settings]")
 {
   TempDir temp;
   const fs::path file = temp.path() / "settings.json";
 
   visipilot::Settings settings;
-  settings.extra = {{"Ocr", 7}, {"Hotkeys", "Alt+X"}};
+  settings.extra = {{"Hotkeys", "Alt+X"}};
   REQUIRE(visipilot::save_settings(file, settings, nullptr));
 
   const auto result = visipilot::load_settings(file);
   REQUIRE(result.ok);
   CHECK(result.warnings.empty());
-  CHECK(result.settings.ocr_language == "eng");
   CHECK(result.settings.hotkey_capture == "Alt+Shift+2");
-  CHECK_FALSE(result.settings.extra.contains("Ocr"));
   CHECK_FALSE(result.settings.extra.contains("Hotkeys"));
   CHECK(result.settings == visipilot::Settings{});
 }
@@ -643,8 +609,6 @@ TEST_CASE("save_settings round-trips Unicode paths", "[core][settings]")
 
   visipilot::Settings settings;
   settings.image_path = {"C:\\图片\\按钮.png", "D:\\数据\\登录界面.png"};
-  settings.ocr_data_path = "E:\\OCR\\中文数据";
-  settings.ocr_language = "chi_sim+eng";
 
   std::string error;
   REQUIRE(visipilot::save_settings(file, settings, &error));

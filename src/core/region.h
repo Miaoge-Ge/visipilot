@@ -26,9 +26,9 @@
  *   语义与上游一致。
  * - **`Location` 用 `Point` 表达**：上游 `Location(dx, dy)` 在 C++ 侧就是 geometry.h 的
  *   `Point`，Python 层再包出同名类。
- * - **`findText`/`readText` 不在本步**：它们依赖 Step 10 的 OCR（`core/ocr.h`）。这里
- *   **不声明占位方法**，避免留下"永远返回 NotInitialized"的死接口；Step 10 落地时在
- *   本文件补声明与实现。
+ * - **`findText`/`readText` 不在本版本**：本版本不内置文本识别（扩展位见
+ *   `core/ocr_provider.h`）。这里**不声明占位方法**，避免留下"永远返回
+ *   NotInitialized"的死接口；接入文本识别时再补声明与实现。
  * - **`dragDrop`/`keyDown`/`keyUp` 暂缓**：`AutomationActor`（Step 8）只暴露
  *   `capture`/`move_to`/`click`/`scroll`/`type_text`/`key`，没有"按下/抬起"原语；而架构
  *   §6 规定 Region 不得绕过 actor 直接调 `ScreenBackend`/`InputSink`。因此三者保留签名、

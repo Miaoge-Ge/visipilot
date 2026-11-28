@@ -4,14 +4,13 @@
 
 [English](README.md) · [许可证](LICENSE)
 
-VisiPilot 把截屏、模板匹配、OCR、鼠标键盘自动化、全局热键和脚本编辑器整合为一个原生 Windows 应用。脚本就是普通 Python 3，直接使用你机器上的解释器运行。
+VisiPilot 把截屏、模板匹配、鼠标键盘自动化、全局热键和脚本编辑器整合为一个原生 Windows 应用。脚本就是普通 Python 3，直接使用你机器上的解释器运行。
 
 ## 功能
 
 - **截图与匹配** — GDI 捕获（DIB 零拷贝）、相似度阈值、`auto` / `sqdiff` / `ccorr` / `ccoeff`、多尺度搜索、`findAll`、逐屏 DPI 处理。
-- **OCR** — Tesseract 5 行级文字识别，内置 `tessdata_fast` 模型（英/中/法/西/印地语）。
 - **区域与屏幕** — `Screen`、`Region`、`Pattern`、`Match`、图片路径和 `.sikuli` 工程目录。
-- **CLI** — `find`、`click`、`wait`、`capture`、`ocr`、`run`；支持文本/JSON 输出；文件源模式不需要桌面。
+- **CLI** — `find`、`click`、`wait`、`capture`、`type`、`scroll`、`run`；支持文本/JSON 输出；文件源模式不需要桌面。
 - **Python API** — `from visipilot import *`；runner 会自动注入 `click()`、`type()`、`Key` 等名字，不需要手动 `initialize()`。
 - **IDE** — 内嵌截图、语法高亮、行号、文件浏览区、控制台、脚本运行、桌面匹配预览、全局热键、深浅主题、中英界面。
 - **输入时序** — 移动延迟、按下保持时长、双击间隔、点击后延迟、按键保持/间隔、输入间隔、滚动延迟都可在设置、CLI 和偏好设置中调整。
@@ -20,7 +19,7 @@ VisiPilot 把截屏、模板匹配、OCR、鼠标键盘自动化、全局热键�
 
 ## 构建
 
-要求：Windows 10/11 x64、CMake ≥ 3.25、Qt 6.8.3（MinGW 13.1）、Python 3.15 x64（绑定用），以及静态 OpenCV/Tesseract/Leptonica 依赖。
+要求：Windows 10/11 x64、CMake ≥ 3.25、Qt 6.8.3（MinGW 13.1）、Python 3.15 x64（绑定用），以及静态 OpenCV。
 
 ```powershell
 # Qt 自带的 MinGW 13.1 和 Qt DLL 必须在 PATH 前面
@@ -48,7 +47,6 @@ pwsh tools/package.ps1
 .\bin\visipilot.exe version
 .\bin\visipilot.exe find --image target.png --source screenshot.png --algorithm ccoeff
 .\bin\visipilot.exe click --image target.png --click-hold-ms 60
-.\bin\visipilot.exe ocr --source text.png --json
 
 # Python
 python -m visipilot.runner script.py
@@ -60,7 +58,6 @@ from visipilot import *
 click("button.png", similar=0.9)
 type("hello")
 wait("done.png", timeout=5)
-print(read_text())
 ```
 
 runner 会注入公开名字，所以脚本也可以只写：
@@ -99,11 +96,12 @@ VisiPilot.exe                 根启动器（GUI 子系统，无控制台）
 bin/visipilot.exe             CLI
 bin/visipilot-ide.exe         Qt IDE
 visipilot/  sikuli.py  _visipilot.pyd   Python 绑定
-share/visipilot/tessdata/     OCR 模型
 LICENSE  NOTICE  CHANGELOG.md  README.md  README.zh-CN.md
 ```
 
 Python 脚本需要系统 CPython 3.15 x64，包内不内置解释器。
+
+本版本**不内置 OCR**。引擎保留了清晰的扩展位，未来可以在不改截图/匹配/输入层的情况下接入 OCR 后端。
 
 ## 测试
 
@@ -112,7 +110,7 @@ ctest --test-dir build/mingw1310-debug --output-on-failure
 ctest --test-dir build/mingw1310-debug -R "^ide\." --output-on-failure
 ```
 
-覆盖引擎/CLI/Python、Finder 算法、OCR、DPI 兜底、输入时序、IDE 编辑器/预览/文件区以及打包冒烟。
+覆盖引擎/CLI/Python、Finder 算法、DPI 兜底、输入时序、IDE 编辑器/预览/文件区以及打包冒烟。
 
 ## 许可证
 

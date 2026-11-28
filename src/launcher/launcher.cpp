@@ -235,7 +235,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
   // Portable-layout environment (equivalent to visipilot-ide.cmd, minus the
   // console). The child inherits these because CreateProcessW receives a null
   // environment block.
-  SetEnvironmentVariableW(L"VISIPILOT_TESSDATA", joinPath(root, L"share\\visipilot\\tessdata").c_str());
   SetEnvironmentVariableW(L"VISIPILOT_PYTHON_DIR", root.c_str());
   SetEnvironmentVariableW(L"VISIPILOT_PYTHONPATH", root.c_str());
   prependEnvironmentPath(L"PYTHONPATH", root);

@@ -116,14 +116,12 @@ QString Translator::text(Text key) const
                 "run the current script and the IDE minimizes itself. Double-click an image "
                 "to preview the live desktop match and drag the similarity slider.");
   case Text::WelcomeHint:
-    return pick(zh, "VisiPilot 0.2 · 图像匹配 · OCR · 全局热键 · 桌面预览",
-                "VisiPilot 0.2 · image matching · OCR · global hotkeys · desktop preview");
+    return pick(zh, "VisiPilot 0.2 · 图像匹配 · 全局热键 · 桌面预览",
+                "VisiPilot 0.2 · image matching · global hotkeys · desktop preview");
   case Text::UntitledScript:
     return pick(zh, "未命名 %1", "Untitled %1");
   case Text::StatusReady:
     return pick(zh, "就绪", "Ready");
-  case Text::StatusOcr:
-    return pick(zh, "OCR：Tesseract 5.5", "OCR: Tesseract 5.5");
   case Text::StatusLastRun:
     return pick(zh, "最近运行：无", "Last run: none");
   case Text::StatusSaved:
@@ -154,8 +152,6 @@ QString Translator::text(Text key) const
     return pick(zh, "偏好设置", "Preferences");
   case Text::PrefsTabGeneral:
     return pick(zh, "通用", "General");
-  case Text::PrefsTabOcr:
-    return pick(zh, "OCR", "OCR");
   case Text::PrefsTabHotkeys:
     return pick(zh, "热键", "Hotkeys");
   case Text::PrefsTheme:
@@ -170,13 +166,6 @@ QString Translator::text(Text key) const
     return pick(zh, "English", "English");
   case Text::PrefsBrowse:
     return pick(zh, "浏览…", "Browse…");
-  case Text::PrefsOcrDataPath:
-    return pick(zh, "Tessdata 目录", "Tessdata directory");
-  case Text::PrefsOcrLanguages:
-    return pick(zh, "OCR 语言", "OCR languages");
-  case Text::PrefsOcrHint:
-    return pick(zh, "多个语言用 + 组合，例如 chi_sim+eng。",
-                "Combine languages with +, e.g. chi_sim+eng.");
   case Text::PrefsHotkeysRun:
     return pick(zh, "运行脚本（应用内）", "Run script (in-app)");
   case Text::PrefsHotkeysStop:
@@ -224,8 +213,6 @@ QString Translator::text(Text key) const
     return pick(zh, "保存 VisiPilot 脚本", "Save VisiPilot Script");
   case Text::ScriptFilter:
     return pick(zh, "VisiPilot 脚本 (*.py);;所有文件 (*)", "VisiPilot scripts (*.py);;All files (*)");
-  case Text::SelectTessdataTitle:
-    return pick(zh, "选择 tessdata 目录", "Select tessdata directory");
   case Text::ExeFilter:
     return pick(zh, "可执行文件 (*.exe);;所有文件 (*)", "Executables (*.exe);;All files (*)");
   case Text::ErrorTitle:
@@ -244,10 +231,10 @@ QString Translator::text(Text key) const
     return pick(zh,
                 "VisiPilot Native 0.2.0\n\n"
                 "兼容 SikuliX 脚本的 Windows 自动化 IDE。\n\n"
-                "Qt %1 · 图像匹配、OCR、桌面预览与全局热键。",
+                "Qt %1 · 图像匹配、桌面预览与全局热键。",
                 "VisiPilot Native 0.2.0\n\n"
                 "A Windows automation IDE compatible with SikuliX scripts.\n\n"
-                "Qt %1 · image matching, OCR, desktop preview and global hotkeys.");
+                "Qt %1 · image matching, desktop preview and global hotkeys.");
   case Text::NoRecentFiles:
     return pick(zh, "（无）", "(None)");
   case Text::ClearRecentFiles:
@@ -279,7 +266,7 @@ QString Translator::text(Text key) const
     return pick(zh, "输入新的图片路径（相对脚本目录或绝对路径）：",
                 "New image path (relative to the script folder or absolute):");
   case Text::ImageSettingsTitle:
-    return pick(zh, "图片设置", "Image Settings");
+    return pick(zh, "样式设置", "Style settings");
   case Text::ImageSettingsPath:
     return pick(zh, "图片路径", "Image path");
   case Text::ImageSettingsBrowse:
@@ -292,6 +279,17 @@ QString Translator::text(Text key) const
     return pick(zh, "点击偏移 Y", "Target offset Y");
   case Text::ImageSettingsExact:
     return pick(zh, "精确匹配（exact）", "Exact match (exact)");
+  case Text::ImageSettingsApply:
+    return pick(zh, "应用", "Apply");
+  case Text::ImageSettingsMatchTab:
+    return pick(zh, "匹配预览", "Match preview");
+  case Text::ImageSettingsOffsetTab:
+    return pick(zh, "目标位置偏移", "Target offset");
+  case Text::ImageSettingsScoreFmt:
+    return pick(zh, "分数 %1", "Score %1");
+  case Text::ImageSettingsOffsetHint:
+    return pick(zh, "点击预览图或输入 X/Y 调整点击位置",
+                "Click the preview or enter X/Y to adjust the click target");
   case Text::ActionImageSettings:
     return pick(zh, "图片设置(&S)…", "Image &Settings…");
   case Text::PreviewTitle:

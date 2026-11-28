@@ -26,16 +26,9 @@ if(OpenCV_FOUND)
   target_compile_definitions(visipilot_core PUBLIC VISIPILOT_HAS_OPENCV=1)
 endif()
 
-if(Tesseract_FOUND AND Leptonica_FOUND)
-  # Both configs omit INTERFACE_INCLUDE_DIRECTORIES, so add them explicitly.
-  target_include_directories(visipilot_core PUBLIC
-    ${Tesseract_INCLUDE_DIRS} ${Leptonica_INCLUDE_DIRS})
-  target_link_libraries(visipilot_core PUBLIC Tesseract::libtesseract)
-  target_compile_definitions(visipilot_core PUBLIC VISIPILOT_HAS_TESSERACT=1)
-  if(VISIPILOT_TESSDATA_DIR)
-    target_compile_definitions(visipilot_core PUBLIC
-      VISIPILOT_DEFAULT_TESSDATA_DIR="${VISIPILOT_TESSDATA_DIR}")
-  endif()
-endif()
+# OCR is intentionally not built in: this target links no OCR runtime, ships no
+# language data and compiles no recognizer. The extension point for a future
+# pluggable backend is documented in src/core/ocr_provider.h (OcrProvider);
+# a backend would be a separate library/plugin that core does not depend on.
 
 visipilot_apply_warnings(visipilot_core)
