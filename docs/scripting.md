@@ -27,6 +27,26 @@ python -m visipilot.runner script.py
 - 失败时会尝试在日志旁保存 `*-failure.png`（桌面可用时）。
 - 选项必须在脚本路径之前；脚本参数原样进入 `sys.argv`，`--` 可结束选项解析。
 
+### CLI 直接运行
+
+```powershell
+visipilot run script.py
+visipilot run script.py arg1 arg2
+visipilot run --json --log-file run.log script.py
+visipilot run --python C:\Python315\python.exe script.py
+```
+
+`run` 把子进程退出码原样返回；`--json` 捕获并输出 `{ok, exit_code, script, output}`。未指定 `--python` 时使用 `VISIPILOT_PYTHON_EXE`，否则用 `python`。
+
+### 查找重试
+
+```powershell
+visipilot find --image button.png --retries 5 --retry-interval-ms 200
+visipilot click --image button.png --retries 5 --retry-interval-ms 200
+```
+
+`--retries` 只作用于实时桌面查找；`--source` 文件查找保持单次执行，避免误导。
+
 ## 1.1 API 风格（两套命名）
 
 VisiPilot 同时提供两套命名，默认都导出：

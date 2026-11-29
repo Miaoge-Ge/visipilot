@@ -841,23 +841,24 @@ TEST_CASE("cli: type and scroll drive the fake backend with timing options", "[c
   }
 }
 
-TEST_CASE("cli: run is a Step 13 stub and mcp was removed", "[cli][stub]")
+TEST_CASE("cli: run reports a missing script and mcp was removed", "[cli][run]")
 {
   SECTION("text output")
   {
     const CliResult run_result = run({"run", "script.sikuli"});
-    CHECK(run_result.code == 2);
-    CHECK(run_result.err.find("Step 13") != std::string::npos);
+    CHECK(run_result.code == 1);
+    CHECK(run_result.err.find("script not found") != std::string::npos);
   }
 
   SECTION("JSON output")
   {
     const CliResult result = run({"run", "script.sikuli", "--json"});
-    CHECK(result.code == 2);
+    CHECK(result.code == 1);
     const nlohmann::json body = parse_json(result.out);
     CHECK_FALSE(body.at("ok").get<bool>());
-    CHECK(body.at("error").at("code").get<std::string>() == "NotAvailable");
-    CHECK(body.at("error").at("detail").get<std::string>().find("Step 13") != std::string::npos);
+    CHECK(body.at("error").at("code").get<std::string>() == "ScriptError");
+    CHECK(body.at("error").at("detail").get<std::string>().find("script not found") !=
+          std::string::npos);
   }
 
   SECTION("mcp is no longer a subcommand")

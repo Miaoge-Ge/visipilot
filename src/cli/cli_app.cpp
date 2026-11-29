@@ -26,8 +26,10 @@
 #include "cli/cli_app.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
@@ -40,6 +42,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -312,26 +315,6 @@ int report_error(const Error& error, bool json, std::ostream& out, std::ostream&
 int report_usage_error(std::string detail, bool json, std::ostream& out, std::ostream& err)
 {
   return report_error(Error{ErrorCode::InvalidArgument, std::move(detail)}, json, out, err);
-}
-
-/**
- * @brief `run` 占位：打印未来步骤并以 2 退出。
- */
-int report_unavailable(std::string_view command, std::string_view step, bool json,
-                       std::ostream& out, std::ostream& err)
-{
-  const std::string detail = std::string{command} + " is available in " + std::string{step};
-  if (json)
-  {
-    out << error_body("NotAvailable", detail)
-               .dump(-1, ' ', false, nlohmann::json::error_handler_t::replace)
-        << '\n';
-  }
-  else
-  {
-    err << "visipilot: " << detail << '\n';
-  }
-  return kExitUsage;
 }
 
 /// 成功查找结果：文本 `match x y w h score`，JSON 见文件头。
@@ -689,10 +672,22 @@ struct FindOptions
   std::string region;
   std::string algorithm = "auto";
   double similarity = kDefaultSimilarity;
+  int retries = 0;
+  int retry_interval_ms = 100;
   bool json = false;
 };
 
-/// `click` 的参数。
+/// `run` 的参数：通过当前 Python 解释器执行 visipilot.runner。
+struct RunOptions
+{
+  std::string script;
+  std::vector<std::string> args;
+  std::string python;
+  std::string log_file;
+  bool json = false;
+};
+
+/// @brief `click` 的参数。
 struct ClickOptions
 {
   std::string image;
@@ -702,6 +697,8 @@ struct ClickOptions
   std::string algorithm = "auto";
   double similarity = kDefaultSimilarity;
   int count = 1;
+  int retries = 0;
+  int retry_interval_ms = 100;
   TimingOptions timing;
   bool dry_run = false;
   bool json = false;
@@ -788,7 +785,13 @@ int command_find(const FindOptions& options, bool json, const std::string& fake_
     Screen& screen = live.value()->screen;
     const Rect bounds = region.value().value_or(screen.getBounds());
     Region search_region{screen, bounds};
-    return search_region.find(pattern.value());
+    Result<Match> found = search_region.find(pattern.value());
+    for (int attempt = 0; !found && attempt < options.retries; ++attempt)
+    {
+      std::this_thread::sleep_for(std::chrono::milliseconds(options.retry_interval_ms));
+      found = search_region.find(pattern.value());
+    }
+    return found;
   }();
 
   if (!match)
@@ -844,6 +847,11 @@ int command_click(const ClickOptions& options, bool json, const std::string& fak
 
   Region search_region{screen, bounds};
   Result<Match> match = search_region.find(pattern.value());
+  for (int attempt = 0; !match && attempt < options.retries; ++attempt)
+  {
+    std::this_thread::sleep_for(std::chrono::milliseconds(options.retry_interval_ms));
+    match = search_region.find(pattern.value());
+  }
   if (!match)
   {
     return report_error(match.error(), json, out, err);
@@ -1026,9 +1034,107 @@ int command_capture(const CaptureOptions& options, bool json, const std::string&
   return kExitSuccess;
 }
 
-int command_doctor(bool json, std::ostream& out)
+std::wstring quote_windows_arg(const std::wstring& value)
 {
-  const auto path_text = [](const std::filesystem::path& value)
+  if (!value.empty() && value.find_first_of(L" \t\"") == std::wstring::npos)
+  {
+    return value;
+  }
+  std::wstring quoted = L"\"";
+  for (const wchar_t ch : value)
+  {
+    if (ch == L'"')
+    {
+      quoted += L'\\';
+    }
+    quoted += ch;
+  }
+  quoted += L'"';
+  return quoted;
+}
+
+int command_run(const RunOptions& options, bool json, std::ostream& out, std::ostream& err)
+{
+  const fs::path script = fs::path(options.script);
+  if (!fs::is_regular_file(script))
+  {
+    return report_error(Error{ErrorCode::ScriptError,
+                              "script not found: " + script.string()},
+                        json, out, err);
+  }
+
+  std::string python = options.python;
+  if (python.empty())
+  {
+    if (const char* configured = std::getenv("VISIPILOT_PYTHON_EXE");
+        configured != nullptr && *configured != '\0')
+    {
+      python = configured;
+    }
+  }
+  if (python.empty())
+  {
+    python = "python";
+  }
+
+  std::wstring command = quote_windows_arg(fs::path(python).wstring());
+  command += L" -m visipilot.runner";
+  if (!options.log_file.empty())
+  {
+    command += L" --log-file ";
+    command += quote_windows_arg(fs::path(options.log_file).wstring());
+  }
+  command += L" ";
+  command += quote_windows_arg(fs::absolute(script).wstring());
+  for (const std::string& argument : options.args)
+  {
+    command += L" ";
+    command += quote_windows_arg(fs::path(argument).wstring());
+  }
+  if (json)
+  {
+    command += L" 2>&1";
+  }
+
+  int status = 0;
+  std::string captured;
+  if (json)
+  {
+    FILE* pipe = _wpopen(command.c_str(), L"r");
+    if (pipe == nullptr)
+    {
+      return report_error(Error{ErrorCode::ScriptError,
+                                "could not launch python: " + python},
+                          true, out, err);
+    }
+    char buffer[4096];
+    std::size_t count = 0;
+    while ((count = std::fread(buffer, 1, sizeof buffer, pipe)) > 0)
+    {
+      captured.append(buffer, count);
+    }
+    status = _pclose(pipe);
+  }
+  else
+  {
+    status = _wsystem(command.c_str());
+  }
+
+  if (json)
+  {
+    Json body = Json::object();
+    body["ok"] = status == 0;
+    body["exit_code"] = status;
+    body["script"] = script.string();
+    body["output"] = captured;
+    out << body.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << '\n';
+    return status == 0 ? kExitSuccess : status;
+  }
+  return status;
+}
+
+int command_doctor(bool json, std::ostream& out)
+{  const auto path_text = [](const std::filesystem::path& value)
   { return value.string(); };
   const char* settings_env = std::getenv("VISIPILOT_SETTINGS");
   const std::string settings =
@@ -1170,6 +1276,14 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
       ->check(algorithm_validator())
       ->capture_default_str();
   find->add_option("--region", find_options.region, "Search region x,y,w,h");
+  find->add_option("--retries", find_options.retries,
+                   "Retry a failed live find this many times (0-100)")
+      ->check(CLI::Range(0, 100))
+      ->capture_default_str();
+  find->add_option("--retry-interval-ms", find_options.retry_interval_ms,
+                   "Delay between find retries in ms")
+      ->check(CLI::Range(0, 5000))
+      ->capture_default_str();
   find->add_flag("--json", find_options.json, "Output JSON");
 
   ClickOptions click_options;
@@ -1196,6 +1310,14 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
       ->capture_default_str();
   click->add_flag("--dry-run", click_options.dry_run,
                   "Find and report the target without injecting a click");
+  click->add_option("--retries", click_options.retries,
+                    "Retry a failed live find this many times (0-100)")
+      ->check(CLI::Range(0, 100))
+      ->capture_default_str();
+  click->add_option("--retry-interval-ms", click_options.retry_interval_ms,
+                    "Delay between find retries in ms")
+      ->check(CLI::Range(0, 5000))
+      ->capture_default_str();
   add_timing_options(click, click_options.timing);
   click->add_flag("--json", click_options.json, "Output JSON");
 
@@ -1264,11 +1386,14 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
   capture->add_option("--region", capture_options.region, "Capture region x,y,w,h");
   capture->add_flag("--json", capture_options.json, "Output JSON");
 
-  bool run_json = false;
-  std::string script;
-  CLI::App* run = app.add_subcommand("run", "Run a Sikuli script (available in Step 13)");
-  run->add_option("script", script, "Script path")->required();
-  run->add_flag("--json", run_json, "Output JSON");
+  RunOptions run_options;
+  CLI::App* run = app.add_subcommand("run", "Run a Python script through visipilot.runner");
+  run->add_option("script", run_options.script, "Script path")->required();
+  run->add_option("args", run_options.args, "Arguments passed to the script");
+  run->add_option("--python", run_options.python,
+                  "Python executable (default: VISIPILOT_PYTHON_EXE or python)");
+  run->add_option("--log-file", run_options.log_file, "Runner log path");
+  run->add_flag("--json", run_options.json, "Capture output and print a JSON result");
 
   if (arguments.empty())
   {
@@ -1373,7 +1498,7 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
   }
   if (*run)
   {
-    return report_unavailable("run", "Step 13", json || run_json, out, err);
+    return command_run(run_options, json || run_options.json, out, err);
   }
 
   // 所有子命令已在上方分派；保留明确的诊断而不是静默成功（防御未来新增子命令时漏接）。

@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.2.4] — 2026-11-29
+
+### Added
+
+- `visipilot run script.py [args...]` executes a script through
+  `visipilot.runner` and passes the child exit code through.
+- `run --python PATH` selects the interpreter; `VISIPILOT_PYTHON_EXE` is the
+  fallback.
+- `run --log-file PATH` forwards runner diagnostics.
+- `run --json` captures child output and emits `{ok, exit_code, script, output}`.
+- `run` validates the script path and returns `ScriptError` instead of the old
+  “Step 13” placeholder.
+- `find --retries N` retries a failed live search.
+- `click --retries N` retries the find step before clicking.
+- `find`/`click` `--retry-interval-ms` controls the delay between attempts.
+- Source-image `find`/`click` stays single-shot (no misleading desktop retry).
+- CLI tests updated for the real `run` error path.
+- Version 0.2.4 metadata and runner docs.
+
 ## [0.2.3] — 2026-11-29
 
 ### Added
