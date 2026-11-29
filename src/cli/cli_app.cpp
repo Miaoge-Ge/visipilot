@@ -54,6 +54,7 @@
 
 #include "core/automation.h"
 #include "core/errors.h"
+#include "core/examples.h"
 #include "core/finder.h"
 #include "core/geometry.h"
 #include "core/image.h"
@@ -1225,8 +1226,69 @@ int command_init(const InitOptions& options, bool json, std::ostream& out, std::
   return kExitSuccess;
 }
 
+struct ExamplesOptions
+{
+  std::string copy_dir;
+  bool json = false;
+};
+
+int command_examples(const ExamplesOptions& options, bool json, std::ostream& out,
+                     std::ostream& err)
+{
+  if (options.copy_dir.empty())
+  {
+    if (json)
+    {
+      Json body = Json::object();
+      body["ok"] = true;
+      body["examples"] = Json::array();
+      for (const ExampleScript& item : example_scripts())
+      {
+        body["examples"].push_back(Json{{"id", item.id},
+                                        {"title", item.title},
+                                        {"description", item.description},
+                                        {"file", item.filename}});
+      }
+      out << body.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << '\n';
+      return kExitSuccess;
+    }
+    for (const ExampleScript& item : example_scripts())
+    {
+      out << item.id << '\t' << item.filename << '\t' << item.title << '\n';
+    }
+    return kExitSuccess;
+  }
+
+  Result<std::vector<fs::path>> written = write_all_examples(fs::path(options.copy_dir));
+  if (!written)
+  {
+    return report_error(written.error(), json, out, err);
+  }
+  if (json)
+  {
+    Json body = Json::object();
+    body["ok"] = true;
+    body["directory"] = options.copy_dir;
+    body["files"] = Json::array();
+    for (const fs::path& path : written.value())
+    {
+      body["files"].push_back(path.string());
+    }
+    out << body.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << '\n';
+  }
+  else
+  {
+    for (const fs::path& path : written.value())
+    {
+      out << path.string() << '\n';
+    }
+  }
+  return kExitSuccess;
+}
+
 int command_doctor(bool json, std::ostream& out)
-{  const auto path_text = [](const std::filesystem::path& value)
+{
+  const auto path_text = [](const std::filesystem::path& value)
   { return value.string(); };
   const char* settings_env = std::getenv("VISIPILOT_SETTINGS");
   const std::string settings =
@@ -1506,6 +1568,12 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
                    "Template id (blank, login, capture)");
   init->add_flag("--json", init_options.json, "Output JSON");
 
+  ExamplesOptions examples_options;
+  CLI::App* examples = app.add_subcommand("examples", "List or copy built-in example scripts");
+  examples->add_option("--copy", examples_options.copy_dir,
+                       "Copy all examples into this directory");
+  examples->add_flag("--json", examples_options.json, "Output JSON");
+
   if (arguments.empty())
   {
     out << app.help();
@@ -1577,7 +1645,7 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
   // before unknown options, which hides the more useful ExtrasError. Handle the
   // "only global flags" case here instead.
   if (!*version && !*find && !*click && !*type_command && !*scroll && !*wait && !*capture &&
-      !*run && !*doctor && !*templates && !*init)
+      !*run && !*doctor && !*templates && !*init && !*examples)
   {
     return report_usage_error("no subcommand given", json, out, err);
   }
@@ -1593,6 +1661,10 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
   if (*templates)
   {
     return command_templates(json || templates_json, out);
+  }
+  if (*examples)
+  {
+    return command_examples(examples_options, json || examples_options.json, out, err);
   }
   if (*init)
   {

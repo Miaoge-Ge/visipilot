@@ -362,6 +362,11 @@ if (Test-Path -LiteralPath (Join-Path $script:Root "docs"))
     ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $docsDir }
 }
 
+if (Test-Path -LiteralPath (Join-Path $script:Root "examples"))
+{
+  Copy-Item -LiteralPath (Join-Path $script:Root "examples") -Destination $stageDir -Recurse -Force
+}
+
 # Third-party license texts that are checked in; NOTICE names the rest.
 $licenseFiles = @(
   @{ Source = "third_party/cli11/LICENSE"; Name = "CLI11-LICENSE" },

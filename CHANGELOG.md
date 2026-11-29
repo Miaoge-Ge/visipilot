@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.2.9] — 2026-11-29
+
+### Added
+
+- Core examples API with a stable list and source export.
+- `examples/hello.py` minimal startup example.
+- `examples/login.py` form wait/fill/submit example.
+- `examples/capture.py` screenshot example.
+- `examples/find_all.py` multi-match iteration example.
+- `examples/drag_drop.py` pointer drag example.
+- `visipilot examples` lists id/file/title.
+- `visipilot examples --json` returns structured metadata.
+- `visipilot examples --copy DIR` exports all scripts.
+- `examples/README.md` index.
+- `docs/quickstart.md` end-to-end first-run guide.
+- `docs/troubleshooting.md` install/Python/capture/input diagnostics.
+- Package now includes the `examples/` directory.
+- Unit tests cover example list, source and export.
+- Version 0.2.9 metadata.
+
 ## [0.2.8] — 2026-11-29
 
 ### Added

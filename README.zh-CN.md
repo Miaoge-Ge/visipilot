@@ -2,7 +2,7 @@
 
 **Windows 原生视觉自动化 IDE —— C++20 + Qt 6，无需 JVM。**
 
-[English](README.md) · [脚本语法](docs/scripting.md) · [项目](docs/projects.md) · [安装](docs/install.md) · [可访问性](docs/accessibility.md) · [性能](docs/performance.md) · [编辑器快捷键](docs/editor-shortcuts.md) · [扩展架构](docs/extensibility.md) · [许可证](LICENSE)
+[English](README.md) · [快速开始](docs/quickstart.md) · [脚本语法](docs/scripting.md) · [示例](examples/README.md) · [项目](docs/projects.md) · [安装](docs/install.md) · [可访问性](docs/accessibility.md) · [性能](docs/performance.md) · [故障排查](docs/troubleshooting.md) · [扩展架构](docs/extensibility.md) · [许可证](LICENSE)
 
 VisiPilot 把截屏、模板匹配、鼠标键盘自动化、全局热键和脚本编辑器整合为一个原生 Windows 应用。脚本就是普通 Python 3，直接使用你机器上的解释器运行。
 
