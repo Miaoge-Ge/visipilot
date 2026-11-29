@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.3.0] — 2026-11-29
+
+### Added
+
+- Version/stage promoted to 0.3.0 / 0.3 across CMake, CLI, IDE and packages.
+- `docs/migration.md` for upgrading from 0.2.x and removed OCR APIs.
+- `docs/compatibility.md` covering Windows/Python/build/API compatibility.
+- `docs/known-issues.md` documenting UAC, OCR, high-contrast and preview limits.
+- `docs/README.md` as the documentation index.
+- `docs/release-checklist.md` with version/test/package/release gates.
+- `SECURITY.md` with reporting and execution-boundary guidance.
+- `CONTRIBUTING.md` with build/test/package/commit rules.
+- `tools/verify_release.ps1` verifying zip, manifest hash, required files,
+  versions, self-test, examples and Python bindings in one run.
+- Package includes the release verifier, all docs, examples and installer scripts.
+- README links migration/compatibility/known-issues/security/docs.
+- Final 0.3.0 release assets and checksums.
+
 ## [0.2.9] — 2026-11-29
 
 ### Added

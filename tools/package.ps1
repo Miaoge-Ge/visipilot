@@ -1,12 +1,12 @@
 #requires -version 7.0
 <#
 .SYNOPSIS
-    Build and package the portable VisiPilot 0.2.0 Windows x64 release.
+    Build and package the portable VisiPilot 0.3.0 Windows x64 release.
 
 .DESCRIPTION
     Reproducible release pipeline for docs/03-architecture.md §10:
 
-      1. configure `mingw1310-release` with the 0.2 release stage marker;
+      1. configure `mingw1310-release` with the 0.3 release stage marker;
       2. build the engine, tests, Qt IDE and `visipilot_bench` with one MinGW 13.1
          toolchain (run tools/env/build_deps.ps1 once first);
       3. run CTest (release, with TEMP inside the build tree);
@@ -39,7 +39,7 @@
 [CmdletBinding()]
 param(
   [string]$Version = "",
-  [string]$Stage = "0.2",
+  [string]$Stage = "0.3",
   [switch]$SkipBuild,
   [switch]$SkipTests,
   [switch]$SkipIde,
@@ -353,6 +353,14 @@ if (Test-Path -LiteralPath (Join-Path $script:Root "README.zh-CN.md"))
 Copy-Item -LiteralPath (Join-Path $script:Root "NOTICE") -Destination $stageDir
 Copy-Item -LiteralPath (Join-Path $script:Root "CHANGELOG.md") -Destination $stageDir
 Copy-Item -LiteralPath (Join-Path $script:Root "LICENSE") -Destination $stageDir
+foreach ($rootDoc in @("SECURITY.md", "CONTRIBUTING.md"))
+{
+  $rootDocPath = Join-Path $script:Root $rootDoc
+  if (Test-Path -LiteralPath $rootDocPath)
+  {
+    Copy-Item -LiteralPath $rootDocPath -Destination $stageDir
+  }
+}
 
 # Optional documentation tree (removed in the VisiPilot rebrand).
 if (Test-Path -LiteralPath (Join-Path $script:Root "docs"))
@@ -437,7 +445,7 @@ if (-not $SkipIde)
 
 # Per-user installer, uninstaller and update checker at the package root.
 foreach ($name in @("install.ps1", "install.cmd", "uninstall.ps1", "uninstall.cmd",
-                    "check_update.ps1", "check_update.cmd"))
+                    "check_update.ps1", "check_update.cmd", "verify_release.ps1"))
 {
   $sourceScript = Join-Path $script:Root "tools/$name"
   Assert-Condition (Test-Path -LiteralPath $sourceScript) "missing installer script $name"
