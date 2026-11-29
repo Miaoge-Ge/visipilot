@@ -1,6 +1,6 @@
 # VisiPilot 项目
 
-0.4.0 预览版使用 `.vpt` 工程目录。单个 Python 文件仍可独立编辑和运行。
+0.4.0 使用 `.vpt` 工程目录。单个 Python 文件仍可独立编辑和运行。
 
 ```powershell
 visipilot init 登录测试.vpt

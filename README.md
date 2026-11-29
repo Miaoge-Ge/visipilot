@@ -1,4 +1,4 @@
-# VisiPilot 0.4.0 (preview)
+# VisiPilot 0.4.0
 
 **A native Windows visual-automation IDE — C++20 + Qt 6, no JVM.**
 
@@ -10,7 +10,7 @@ VisiPilot combines screen capture, template matching, mouse/keyboard automation,
 
 Open a script in the IDE and place the caret where the image should go. Switch to the target application, open its context menu and press the global shortcut `Alt+Shift+2`. Drag across the menu items and release to insert the image. The preview and the saved PNG use the frame captured before the selection overlay opens. Press `Esc` to cancel. Starting capture from the IDE’s Tools menu hides the IDE first.
 
-Save your scripts and exit the IDE before launching the new package. [Preview notes](docs/releases/0.4.0.md)
+Save your scripts and exit the IDE before launching the new package. [Release notes](docs/releases/0.4.0.md)
 
 ## Features
 

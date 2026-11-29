@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 env:
-  VISIPILOT_VERSION_STAGE: "0.3"
+  VISIPILOT_VERSION_STAGE: "0.4"
 
 jobs:
   build-test:

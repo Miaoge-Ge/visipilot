@@ -39,7 +39,7 @@
 [CmdletBinding()]
 param(
   [string]$Version = "",
-  [string]$Stage = "preview",
+  [string]$Stage = "0.4",
   [string]$OutputRoot = "",
   [switch]$SkipBuild,
   [switch]$SkipTests,

@@ -7,7 +7,7 @@ include(cmake/CompilerWarnings.cmake)
 
 # Stage marker printed by `visipilot --version`; release builds pass the concrete
 # release stage so the banner and package metadata stay in sync.
-set(VISIPILOT_VERSION_STAGE "preview" CACHE STRING "Development stage shown by visipilot --version")
+set(VISIPILOT_VERSION_STAGE "0.4" CACHE STRING "Development stage shown by visipilot --version")
 
 option(VISIPILOT_BUILD_TESTS "Build the CTest unit tests" ON)
 option(VISIPILOT_ENABLE_COVERAGE "Instrument first-party code for gcov coverage" OFF)
