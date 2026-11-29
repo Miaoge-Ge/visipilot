@@ -30,6 +30,7 @@
 #include <QSaveFile>
 #include <QScrollBar>
 #include <QStringConverter>
+#include <QInputDialog>
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
@@ -558,6 +559,7 @@ Editor::Editor(QWidget* parent) : QTextEdit(parent)
   InlineImageObject::instance(); // registers the process-wide handler
   setupDocument();
   setTabWidth(configuredTabWidth());
+  baseFont_ = font();
 
   lineNumberArea_ = new LineNumberArea(this);
 
@@ -1226,6 +1228,263 @@ void Editor::indentSelectedLines(bool outdent)
   setTextCursor(restored);
 }
 
+void Editor::duplicateSelectionOrLine()
+{
+  QTextCursor cursor = textCursor();
+  cursor.beginEditBlock();
+  if (cursor.hasSelection())
+  {
+    const QString selected = cursor.selectedText();
+    cursor.setPosition(cursor.selectionEnd());
+    cursor.insertText(selected);
+  }
+  else
+  {
+    const QTextBlock block = cursor.block();
+    const QString line = block.text();
+    cursor.setPosition(block.position() + block.length() - 1);
+    cursor.insertText(QLatin1Char('\n') + line);
+  }
+  cursor.endEditBlock();
+  setTextCursor(cursor);
+}
+
+void Editor::deleteCurrentLine()
+{
+  QTextCursor cursor = textCursor();
+  const QTextBlock block = cursor.block();
+  int start = block.position();
+  const int end = start + block.length();
+  if (!block.next().isValid())
+  {
+    start = qMax(0, start - 1);
+  }
+  QTextCursor edit(document());
+  edit.setPosition(start);
+  edit.setPosition(end, QTextCursor::KeepAnchor);
+  edit.removeSelectedText();
+  setTextCursor(edit);
+}
+
+void Editor::moveCurrentLine(int delta)
+{
+  if (delta == 0)
+  {
+    return;
+  }
+  QTextCursor cursor = textCursor();
+  const QTextBlock block = cursor.block();
+  const QTextBlock other = delta < 0 ? block.previous() : block.next();
+  if (!other.isValid())
+  {
+    return;
+  }
+  const int start = qMin(block.position(), other.position());
+  const int end = qMax(block.position() + block.length() - 1,
+                       other.position() + other.length() - 1);
+  const QString joined = other.text() + QLatin1Char('\n') + block.text();
+  QTextCursor edit(document());
+  edit.setPosition(start);
+  edit.setPosition(end, QTextCursor::KeepAnchor);
+  edit.insertText(joined);
+  QTextCursor restored(document());
+  restored.setPosition(delta < 0 ? start + other.text().size() + 1 : start);
+  setTextCursor(restored);
+}
+
+void Editor::toggleComment()
+{
+  QTextCursor selection = textCursor();
+  QTextBlock block = document()->findBlock(selection.selectionStart());
+  const QTextBlock last = document()->findBlock(selection.selectionEnd());
+  QVector<QTextBlock> blocks;
+  bool allCommented = true;
+  while (block.isValid())
+  {
+    blocks.push_back(block);
+    const QString trimmed = block.text().trimmed();
+    if (!trimmed.isEmpty() && !trimmed.startsWith(QLatin1Char('#')))
+    {
+      allCommented = false;
+    }
+    if (block == last)
+    {
+      break;
+    }
+    block = block.next();
+  }
+
+  QTextCursor edit(document());
+  edit.beginEditBlock();
+  for (const QTextBlock& current : blocks)
+  {
+    const QString text = current.text();
+    if (text.trimmed().isEmpty())
+    {
+      continue;
+    }
+    int indent = 0;
+    while (indent < text.size() &&
+           (text.at(indent) == QLatin1Char(' ') || text.at(indent) == QLatin1Char('\t')))
+    {
+      ++indent;
+    }
+    QTextCursor line(current);
+    if (allCommented)
+    {
+      const int hash = text.indexOf(QLatin1Char('#'), indent);
+      if (hash >= 0)
+      {
+        line.setPosition(current.position() + hash);
+        line.setPosition(current.position() + hash + 1, QTextCursor::KeepAnchor);
+        line.removeSelectedText();
+        if (current.position() + hash < current.position() + current.length() &&
+            document()->characterAt(current.position() + hash) == QLatin1Char(' '))
+        {
+          QTextCursor space(document());
+          space.setPosition(current.position() + hash);
+          space.setPosition(current.position() + hash + 1, QTextCursor::KeepAnchor);
+          space.removeSelectedText();
+        }
+      }
+    }
+    else
+    {
+      line.setPosition(current.position() + indent);
+      line.insertText(QStringLiteral("# "));
+    }
+  }
+  edit.endEditBlock();
+}
+
+void Editor::zoomEditor(int delta)
+{
+  if (delta == 0)
+  {
+    resetZoom();
+    return;
+  }
+  zoomIn(delta);
+}
+
+void Editor::resetZoom()
+{
+  setFont(baseFont_);
+}
+
+void Editor::goToLine()
+{
+  bool ok = false;
+  const int current = textCursor().blockNumber() + 1;
+  const int line = QInputDialog::getInt(this, QStringLiteral("Go to line"),
+                                        QStringLiteral("Line:"), current, 1,
+                                        document()->blockCount(), 1, &ok);
+  if (!ok)
+  {
+    return;
+  }
+  const QTextBlock block = document()->findBlockByNumber(line - 1);
+  if (block.isValid())
+  {
+    QTextCursor cursor(block);
+    setTextCursor(cursor);
+    ensureCursorVisible();
+  }
+}
+
+void Editor::findText()
+{
+  bool ok = false;
+  const QString text =
+      QInputDialog::getText(this, QStringLiteral("Find"), QStringLiteral("Text:"),
+                            QLineEdit::Normal, lastSearch_, &ok);
+  if (!ok || text.isEmpty())
+  {
+    return;
+  }
+  lastSearch_ = text;
+  if (!find(text))
+  {
+    QTextCursor cursor = textCursor();
+    cursor.movePosition(QTextCursor::Start);
+    setTextCursor(cursor);
+    if (!find(text))
+    {
+      QApplication::beep();
+    }
+  }
+}
+
+void Editor::replaceText()
+{
+  bool ok = false;
+  const QString needle =
+      QInputDialog::getText(this, QStringLiteral("Replace"), QStringLiteral("Find:"),
+                            QLineEdit::Normal, lastSearch_, &ok);
+  if (!ok || needle.isEmpty())
+  {
+    return;
+  }
+  lastSearch_ = needle;
+  const QString replacement =
+      QInputDialog::getText(this, QStringLiteral("Replace"), QStringLiteral("Replace with:"),
+                            QLineEdit::Normal, QString(), &ok);
+  if (!ok)
+  {
+    return;
+  }
+  QTextCursor cursor = textCursor();
+  cursor.movePosition(QTextCursor::Start);
+  setTextCursor(cursor);
+  int replaced = 0;
+  while (find(needle) && replaced < 10000)
+  {
+    QTextCursor target = textCursor();
+    target.insertText(replacement);
+    ++replaced;
+  }
+  if (replaced > 0)
+  {
+    ensureCursorVisible();
+  }
+}
+
+void Editor::selectCurrentLine()
+{
+  QTextCursor cursor = textCursor();
+  cursor.movePosition(QTextCursor::StartOfBlock);
+  cursor.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
+  setTextCursor(cursor);
+}
+
+void Editor::autoIndentNewline()
+{
+  QTextCursor cursor = textCursor();
+  if (cursor.hasSelection())
+  {
+    cursor.removeSelectedText();
+  }
+  const QString text = cursor.block().text();
+  QString indent;
+  for (const QChar ch : text)
+  {
+    if (ch == QLatin1Char(' ') || ch == QLatin1Char('\t'))
+    {
+      indent += ch;
+    }
+    else
+    {
+      break;
+    }
+  }
+  if (text.trimmed().endsWith(QLatin1Char(':')))
+  {
+    indent += QString(tabWidth_, QLatin1Char(' '));
+  }
+  cursor.insertText(QLatin1Char('\n') + indent);
+  setTextCursor(cursor);
+}
+
 void Editor::keyPressEvent(QKeyEvent* event)
 {
   if (event->matches(QKeySequence::Copy))
@@ -1248,6 +1507,82 @@ void Editor::keyPressEvent(QKeyEvent* event)
   }
 
   const Qt::KeyboardModifiers modifiers = event->modifiers();
+  const bool control = modifiers.testFlag(Qt::ControlModifier);
+  const bool shift = modifiers.testFlag(Qt::ShiftModifier);
+  const bool alt = modifiers.testFlag(Qt::AltModifier);
+  if (control && shift && event->key() == Qt::Key_K)
+  {
+    deleteCurrentLine();
+    event->accept();
+    return;
+  }
+  if (control && !shift && !alt && event->key() == Qt::Key_D)
+  {
+    duplicateSelectionOrLine();
+    event->accept();
+    return;
+  }
+  if (alt && !control && (event->key() == Qt::Key_Up || event->key() == Qt::Key_Down))
+  {
+    moveCurrentLine(event->key() == Qt::Key_Up ? -1 : 1);
+    event->accept();
+    return;
+  }
+  if (control && !alt && event->key() == Qt::Key_Slash)
+  {
+    toggleComment();
+    event->accept();
+    return;
+  }
+  if (control && !alt && (event->key() == Qt::Key_Equal || event->key() == Qt::Key_Plus))
+  {
+    zoomEditor(1);
+    event->accept();
+    return;
+  }
+  if (control && !alt && event->key() == Qt::Key_Minus)
+  {
+    zoomEditor(-1);
+    event->accept();
+    return;
+  }
+  if (control && !alt && event->key() == Qt::Key_0)
+  {
+    resetZoom();
+    event->accept();
+    return;
+  }
+  if (control && !alt && event->key() == Qt::Key_G)
+  {
+    goToLine();
+    event->accept();
+    return;
+  }
+  if (control && !alt && event->key() == Qt::Key_F)
+  {
+    findText();
+    event->accept();
+    return;
+  }
+  if (control && !alt && event->key() == Qt::Key_H)
+  {
+    replaceText();
+    event->accept();
+    return;
+  }
+  if (control && !alt && event->key() == Qt::Key_L)
+  {
+    selectCurrentLine();
+    event->accept();
+    return;
+  }
+  if (!control && !alt && !shift &&
+      (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter))
+  {
+    autoIndentNewline();
+    event->accept();
+    return;
+  }
   if (event->key() == Qt::Key_Tab && !modifiers.testFlag(Qt::ControlModifier) &&
       !modifiers.testFlag(Qt::AltModifier))
   {

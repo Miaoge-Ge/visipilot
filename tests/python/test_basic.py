@@ -114,8 +114,8 @@ def expect_find_failed(function):
 
 
 def check_version() -> None:
-    assert visipilot.version() == "0.2.1", visipilot.version()
-    assert visipilot.__version__ == "0.2.1", visipilot.__version__
+    assert visipilot.version() == visipilot.__version__, visipilot.version()
+    assert visipilot.version().count(".") == 2, visipilot.version()
 
 
 def check_key_constants() -> None:

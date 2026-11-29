@@ -124,6 +124,17 @@ private:
   void highlightCurrentLine();
   void applyTabStop();
   void indentSelectedLines(bool outdent);
+  void duplicateSelectionOrLine();
+  void deleteCurrentLine();
+  void moveCurrentLine(int delta);
+  void toggleComment();
+  void zoomEditor(int delta);
+  void resetZoom();
+  void goToLine();
+  void findText();
+  void replaceText();
+  void selectCurrentLine();
+  void autoIndentNewline();
   int lineNumberAreaWidth() const;
   void paintLineNumberArea(QPaintEvent* event);
 
@@ -143,6 +154,8 @@ private:
   bool hasPreviewCaptureForTest_ = false;
   int tabWidth_ = 4;
   bool dark_ = true;
+  QFont baseFont_;
+  QString lastSearch_;
 };
 
 } // namespace visipilot::ide

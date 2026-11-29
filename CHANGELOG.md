@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.2.2] — 2026-11-29
+
+### Added
+
+- `Ctrl+D` duplicates the current line or the active selection.
+- `Ctrl+Shift+K` deletes the current line.
+- `Alt+Up` / `Alt+Down` moves the current line up/down.
+- `Ctrl+/` toggles `# ` comments on the selected lines.
+- `Ctrl+=` / `Ctrl++` / `Ctrl+-` / `Ctrl+0` zoom in, out and reset.
+- `Ctrl+G` jumps to a line number.
+- `Ctrl+F` finds text, wrapping from the end.
+- `Ctrl+H` replaces all matches.
+- `Ctrl+L` selects the current line.
+- `Enter` keeps the current indentation and adds one level after a `:` line.
+- Editor shortcut documentation (`docs/editor-shortcuts.md`) and regression checks.
+
 ## [0.2.1] — 2026-11-29
 
 ### Added

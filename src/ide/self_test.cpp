@@ -291,6 +291,60 @@ int runEditorSelfTest(const QString& screenshotPath)
     checks.check(tabEditor.toPlainText() == QStringLiteral("  "),
                  QStringLiteral("Tab width is configurable (2 spaces)"));
 
+    Editor editing;
+    const auto sendKey = [&editing](int key, Qt::KeyboardModifiers modifiers)
+    {
+      QKeyEvent event(QEvent::KeyPress, key, modifiers);
+      QApplication::sendEvent(&editing, &event);
+    };
+
+    editing.setPlainText(QStringLiteral("alpha\nbeta"));
+    QTextCursor cursor = editing.textCursor();
+    cursor.movePosition(QTextCursor::Start);
+    editing.setTextCursor(cursor);
+    sendKey(Qt::Key_D, Qt::ControlModifier);
+    checks.check(editing.toPlainText() == QStringLiteral("alpha\nalpha\nbeta"),
+                 QStringLiteral("Ctrl+D duplicates the current line"));
+
+    editing.setPlainText(QStringLiteral("alpha\nbeta"));
+    cursor = editing.textCursor();
+    cursor.movePosition(QTextCursor::Start);
+    editing.setTextCursor(cursor);
+    sendKey(Qt::Key_K, Qt::ControlModifier | Qt::ShiftModifier);
+    checks.check(editing.toPlainText() == QStringLiteral("beta"),
+                 QStringLiteral("Ctrl+Shift+K deletes the current line"));
+
+    editing.setPlainText(QStringLiteral("one\ntwo"));
+    cursor = editing.textCursor();
+    cursor.movePosition(QTextCursor::Start);
+    editing.setTextCursor(cursor);
+    sendKey(Qt::Key_Down, Qt::AltModifier);
+    checks.check(editing.toPlainText() == QStringLiteral("two\none"),
+                 QStringLiteral("Alt+Down moves the current line"));
+
+    editing.setPlainText(QStringLiteral("print(1)\nprint(2)"));
+    editing.selectAll();
+    sendKey(Qt::Key_Slash, Qt::ControlModifier);
+    checks.check(editing.toPlainText() == QStringLiteral("# print(1)\n# print(2)"),
+                 QStringLiteral("Ctrl+/ comments selected lines"));
+    sendKey(Qt::Key_Slash, Qt::ControlModifier);
+    checks.check(editing.toPlainText() == QStringLiteral("print(1)\nprint(2)"),
+                 QStringLiteral("Ctrl+/ toggles comments back off"));
+
+    editing.setPlainText(QStringLiteral("if x:"));
+    cursor = editing.textCursor();
+    cursor.movePosition(QTextCursor::End);
+    editing.setTextCursor(cursor);
+    sendKey(Qt::Key_Return, Qt::NoModifier);
+    checks.check(editing.toPlainText() == QStringLiteral("if x:\n    "),
+                 QStringLiteral("Enter keeps Python indentation"));
+
+    editing.setPlainText(QStringLiteral("alpha"));
+    const int fontBefore = editing.font().pointSize();
+    sendKey(Qt::Key_Equal, Qt::ControlModifier);
+    checks.check(editing.font().pointSize() > fontBefore,
+                 QStringLiteral("Ctrl+= zooms the editor in"));
+
     PreferencesDialog preferences(&window);
     checks.check(preferences.tabWidthSpin() != nullptr &&
                      preferences.tabWidthSpin()->minimum() == 1 &&
