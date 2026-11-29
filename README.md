@@ -14,7 +14,7 @@ Save your scripts and exit the IDE before launching the new package. [Preview no
 
 ## Features
 
-- **Capture & matching** — GDI capture (DIB zero-copy), similarity thresholds, `auto` / `sqdiff` / `ccorr` / `ccoeff`, multi-scale search, `findAll`, per-monitor DPI handling.
+- **Capture & matching** — GDI capture (DIB zero-copy), similarity thresholds, `sqdiff` / `ccorr` / `ccoeff` / `gray` / `edge` / `chroma`, multi-scale search, `findAll`, per-monitor DPI handling.
 - **Regions & screens** — `Screen`, `Region`, `Pattern`, `Match`, image paths and native `.vpt` project directories.
 - **CLI** — `find`, `click`, `wait`, `capture`, `type`, `scroll`, `run`; text or JSON output; file-source mode needs no desktop.
 - **Python API** — `from visipilot import *`; two selectable naming surfaces (`native` snake_case, `compat` camelCase, or both) via `VISIPILOT_API` / Preferences; bare `click()`/`type()`/`Key` names are pre-bound by the runner; no `initialize()` call needed.

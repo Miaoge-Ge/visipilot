@@ -14,7 +14,7 @@ VisiPilot 把截屏、模板匹配、鼠标键盘自动化、全局热键和脚�
 
 ## 功能
 
-- **截图与匹配** — GDI 捕获（DIB 零拷贝）、相似度阈值、`auto` / `sqdiff` / `ccorr` / `ccoeff`、多尺度搜索、`findAll`、逐屏 DPI 处理。
+- **截图与匹配** — GDI 捕获（DIB 零拷贝）、相似度阈值、`sqdiff` / `ccorr` / `ccoeff` / `gray` / `edge` / `chroma`、多尺度搜索、`findAll`、逐屏 DPI 处理。
 - **区域与屏幕** — `Screen`、`Region`、`Pattern`、`Match`、图片路径和 原生 `.vpt` 工程目录。
 - **CLI** — `find`、`click`、`wait`、`capture`、`type`、`scroll`、`run`；支持文本/JSON 输出；文件源模式不需要桌面。
 - **Python API** — `from visipilot import *`；可选两套命名（`native` snake_case、`compat` camelCase、或两者），通过 `VISIPILOT_API` / 偏好设置切换；runner 自动注入 `click()`、`type()`、`Key`，无需 `initialize()`。

@@ -12,7 +12,7 @@ Region / Screen（逻辑像素坐标、DPI 换算）
         │
         ▼
 Finder（内置模板匹配）
-        │  auto / sqdiff / ccorr / ccoeff
+        │  sqdiff / ccorr / ccoeff / gray / edge / chroma
         ▼
 AutomationActor（串行、超时、可中止）
         │
@@ -56,7 +56,7 @@ public:
 };
 ```
 
-- 内置 `TemplateMatcher` 包装现有 `Finder`，保持 `auto/sqdiff/ccorr/ccoeff` 行为不变。
+- 内置 `TemplateMatcher` 包装现有 `Finder`，保持 `sqdiff/ccorr/ccoeff/gray/edge/chroma` 行为不变。
 - YOLO/ORB/embedding 作为独立 provider；上层用 `matcher="yolo"` 选择，不扩 `MatchAlgorithm` 枚举。
 - `TargetSpec` 区分模板图、类别名、参考图特征，避免把“找相同像素”和“找同类对象”混为一谈。
 
@@ -135,4 +135,4 @@ plugins/yolo/
 
 - 未加载任何第三方匹配或 OCR 插件。
 - `src/core/ocr_provider.h` 只有接口注释，不含实现。
-- 模板匹配 `auto/sqdiff/ccorr/ccoeff` 是当前唯一内置 matcher。
+- 模板匹配 `sqdiff/ccorr/ccoeff/gray/edge/chroma` 是当前唯一内置 matcher。

@@ -401,7 +401,7 @@ public:
   /**
    * @brief 先单击区域中心，再输入文本。
    *
-   * v1 没有剪贴板后端（`InputSink` 只有 Unicode 文本注入），因此 `paste` 与 `type` 等价；
+   * Windows 后端使用系统剪贴板，假后端以可记录的文本事件模拟粘贴；
    * 真正的剪贴板粘贴在 Step 19 随平台层补，脚本层签名不变。
    */
   Result<void> paste(std::string_view utf8);
