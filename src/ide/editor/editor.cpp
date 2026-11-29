@@ -552,6 +552,8 @@ private:
 Editor::Editor(QWidget* parent) : QTextEdit(parent)
 {
   setObjectName(QStringLiteral("scriptEditor"));
+  setAccessibleName(localized(Text::A11yScriptEditor));
+  setAccessibleDescription(QStringLiteral("Python script editor with inline image objects"));
   setAcceptRichText(false);
   setLineWrapMode(QTextEdit::NoWrap);
   setTabChangesFocus(false);

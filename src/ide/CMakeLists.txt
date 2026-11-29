@@ -56,7 +56,11 @@ if(WIN32)
 endif()
 
 # Subdirectory sources (editor/) include the shared i18n/theme headers by name.
-target_include_directories(visipilot_ide PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(visipilot_ide PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}"
+  "${CMAKE_SOURCE_DIR}/src"
+  "${CMAKE_BINARY_DIR}/generated"
+)
 
 # Copy the MinGW runtime next to the executable so tests/deployment do not have
 # to put the Qt compiler directory on PATH.

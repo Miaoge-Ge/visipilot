@@ -29,6 +29,8 @@ QColor errorColor()
 Console::Console(QWidget* parent) : QWidget(parent)
 {
   setObjectName(QStringLiteral("consolePanel"));
+  setAccessibleName(localized(Text::A11yConsole));
+  setAccessibleDescription(QStringLiteral("Script output and error messages"));
 
   auto* layout = new QVBoxLayout(this);
   layout->setContentsMargins(0, 0, 0, 0);

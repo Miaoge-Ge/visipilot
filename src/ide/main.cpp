@@ -10,14 +10,18 @@
 #include "preferences.h"
 #include "self_test.h"
 #include "theme.h"
+#include "visipilot/core/version.h"
 
 #include <QApplication>
 #include <QCommandLineOption>
 #include <QCommandLineParser>
 #include <QFileInfo>
+#include <QFont>
 #include <QGuiApplication>
 #include <QSettings>
 #include <QTimer>
+
+#include <string>
 
 #if defined(Q_OS_WIN)
 #include <windows.h>
@@ -41,8 +45,12 @@ int main(int argc, char* argv[])
   QCoreApplication::setOrganizationName(QStringLiteral("VisiPilot"));
   QCoreApplication::setOrganizationDomain(QStringLiteral("visipilot.local"));
   QCoreApplication::setApplicationName(QStringLiteral("VisiPilot Native"));
-  QCoreApplication::setApplicationVersion(QStringLiteral("0.2.0"));
+  QCoreApplication::setApplicationVersion(QString::fromLatin1(VISIPILOT_VERSION));
   app.setApplicationDisplayName(QStringLiteral("VisiPilot"));
+
+  QFont uiFont = app.font();
+  uiFont.setPointSize(configuredFontSize());
+  app.setFont(uiFont);
 
   QCommandLineParser parser;
   parser.setApplicationDescription(QStringLiteral("VisiPilot Native IDE"));

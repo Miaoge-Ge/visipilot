@@ -45,6 +45,7 @@
 #include <QScreen>
 #include <QSettings>
 #include <QSlider>
+#include <QShortcut>
 #include <QSpinBox>
 #include <QStringList>
 #include <QTabBar>
@@ -272,6 +273,8 @@ int runEditorSelfTest(const QString& screenshotPath)
   QApplication::processEvents();
 
   checks.check(editor->imageObjectCount() == 1, QStringLiteral("one inline image parsed"));
+  checks.check(!editor->accessibleName().isEmpty(),
+               QStringLiteral("script editor has an accessible name"));
   checks.check(editor->scriptText() == script, QStringLiteral("serialized text equals the source"));
   checks.check(!editor->document()->isModified(),
                QStringLiteral("loaded document is not modified"));
@@ -350,6 +353,10 @@ int runEditorSelfTest(const QString& screenshotPath)
                      preferences.tabWidthSpin()->minimum() == 1 &&
                      preferences.tabWidthSpin()->maximum() == 16,
                  QStringLiteral("preferences expose a 1–16 Tab width setting"));
+    auto* fontSize = preferences.findChild<QSpinBox*>(QStringLiteral("fontSizeSpin"));
+    checks.check(fontSize != nullptr && fontSize->minimum() == 8 && fontSize->maximum() == 16 &&
+                     fontSize->suffix() == QStringLiteral(" pt"),
+                 QStringLiteral("preferences expose an 8–16 pt UI font size"));
     auto* apiStyle = preferences.findChild<QComboBox*>(QStringLiteral("apiStyleCombo"));
     checks.check(apiStyle != nullptr && apiStyle->count() == 3,
                  QStringLiteral("preferences expose native/compat/both API style"));
@@ -1170,6 +1177,13 @@ int runEditorSelfTest(const QString& screenshotPath)
 
     auto* tree = mainWindow.findChild<QTreeView*>(QStringLiteral("fileBrowserTree"));
     checks.check(tree != nullptr, QStringLiteral("file explorer tree exists"));
+    checks.check(tree != nullptr && !tree->accessibleName().isEmpty(),
+                 QStringLiteral("file explorer tree has an accessible name"));
+    checks.check(mainWindow.findChild<QShortcut*>(QStringLiteral("fileBrowserRefreshShortcut")) !=
+                         nullptr &&
+                     mainWindow.findChild<QShortcut*>(QStringLiteral("fileBrowserParentShortcut")) !=
+                         nullptr,
+                 QStringLiteral("file explorer exposes refresh/parent keyboard shortcuts"));
     if (tree != nullptr)
     {
       auto* model = qobject_cast<QFileSystemModel*>(tree->model());

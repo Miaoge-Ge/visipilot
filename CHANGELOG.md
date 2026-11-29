@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.2.8] — 2026-11-29
+
+### Added
+
+- IDE application version now comes from the build version instead of a hard-coded 0.2.0.
+- **Preferences → General → UI font size** (8–16 pt, default 10) with immediate apply.
+- Removed the fixed 10 pt QSS font size so the configured/DPI font is honored.
+- Visible 2 px accent focus outline for inputs, buttons, trees, editors and tabs.
+- Accessible names/descriptions for the file browser path/filter/tree.
+- Accessible name for the script editor and console.
+- Accessible names for script tabs and preferences sections.
+- File browser `F5` refresh shortcut.
+- File browser `Backspace` parent-directory shortcut.
+- Explicit tab order in General preferences.
+- Chinese/English accessibility strings.
+- `docs/accessibility.md` documents DPI, font size, keyboard, focus and screen-reader behavior.
+- IDE self-test checks accessible names, font-size control and shortcuts.
+- Version 0.2.8 metadata.
+
 ## [0.2.7] — 2026-11-29
 
 ### Added

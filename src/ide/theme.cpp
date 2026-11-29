@@ -68,7 +68,6 @@ const char* kStyleSheet = R"QSS(
 QWidget {
   color: @text;
   font-family: "Segoe UI", "Microsoft YaHei UI", "微软雅黑", sans-serif;
-  font-size: 10pt;
 }
 
 QMainWindow, QDialog {
@@ -612,6 +611,11 @@ QString styleSheet(Theme theme)
   qss.replace(QStringLiteral("@muted"), colors.muted);
   qss.replace(QStringLiteral("@text"), colors.text);
   qss.replace(QStringLiteral("@bg"), colors.bg);
+  qss += QStringLiteral(
+             "QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QPushButton:focus, "
+             "QToolButton:focus, QTreeView:focus, QTextEdit:focus, QTabBar::tab:focus { "
+             "border: 2px solid %1; }\n")
+             .arg(colors.accent);
   return qss;
 }
 

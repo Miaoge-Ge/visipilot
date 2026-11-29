@@ -21,6 +21,7 @@
 #include <QInputDialog>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QShortcut>
 #include <QFileInfo>
 #include <QFileSystemModel>
 #include <QHBoxLayout>
@@ -265,6 +266,31 @@ FileBrowserDock::FileBrowserDock(QWidget* parent) : QDockWidget(parent)
           });
   connect(tree_, &QTreeView::customContextMenuRequested, this, &FileBrowserDock::showContextMenu);
   layout->addWidget(tree_, 1);
+
+  pathEdit_->setAccessibleName(localized(Text::FileBrowserTitle));
+  filterEdit_->setAccessibleName(localized(Text::FileBrowserFilter));
+  tree_->setAccessibleName(localized(Text::FileBrowserTitle));
+  tree_->setAccessibleDescription(localized(Text::FileBrowserFilter));
+
+  auto* refreshShortcut = new QShortcut(QKeySequence::Refresh, tree_);
+  refreshShortcut->setObjectName(QStringLiteral("fileBrowserRefreshShortcut"));
+  connect(refreshShortcut, &QShortcut::activated, this, &FileBrowserDock::refreshRoot);
+  auto* parentShortcut = new QShortcut(QKeySequence(Qt::Key_Backspace), tree_);
+  parentShortcut->setObjectName(QStringLiteral("fileBrowserParentShortcut"));
+  connect(parentShortcut, &QShortcut::activated, this,
+          [this]
+          {
+            const QString root = rootPath();
+            if (root.isEmpty())
+            {
+              return;
+            }
+            const QString parent = QFileInfo(root).dir().absolutePath();
+            if (!parent.isEmpty() && parent != root)
+            {
+              setRootPath(parent);
+            }
+          });
 
   connect(filterEdit_, &QLineEdit::textChanged, this, &FileBrowserDock::applyNameFilter);
   connect(refreshButton_, &QToolButton::clicked, this, &FileBrowserDock::refreshRoot);
@@ -880,6 +906,8 @@ void MainWindow::revealInExplorer(const QString& path)
 void MainWindow::createCentralWidget()
 {
   tabs_ = new QTabWidget(this);
+  tabs_->setAccessibleName(localized(Text::A11yTabs));
+  tabs_->setAccessibleDescription(QStringLiteral("Open script editors"));
   tabs_->setObjectName(QStringLiteral("mainTabs"));
   tabs_->setTabsClosable(true);
   tabs_->setMovable(true);
@@ -1765,6 +1793,12 @@ void MainWindow::applyPreferences()
       settings.value(settingKey(settings_key::kLanguage), QString::fromLatin1(defaults::kLanguage))
           .toString());
   Translator::instance().setLanguage(language);
+  QFont uiFont = QApplication::font();
+  if (uiFont.pointSize() != configuredFontSize())
+  {
+    uiFont.setPointSize(configuredFontSize());
+    QApplication::setFont(uiFont);
+  }
   const int tabWidth = configuredTabWidth();
   for (int index = 0; index < tabs_->count(); ++index)
   {

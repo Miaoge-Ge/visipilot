@@ -168,6 +168,8 @@ QString Translator::text(Text key) const
     return pick(zh, "语言", "Language");
   case Text::PrefsTabWidth:
     return pick(zh, "Tab 宽度（空格）", "Tab width (spaces)");
+  case Text::PrefsFontSize:
+    return pick(zh, "界面字号（pt）", "UI font size (pt)");
   case Text::PrefsApiStyle:
     return pick(zh, "Python API 风格", "Python API style");
   case Text::PrefsApiNative:
@@ -380,6 +382,12 @@ QString Translator::text(Text key) const
     return pick(zh, "未打开文件夹", "No folder open");
   case Text::ConsoleTitle:
     return pick(zh, "控制台", "Console");
+  case Text::A11yScriptEditor:
+    return pick(zh, "脚本编辑器", "Script editor");
+  case Text::A11yConsole:
+    return pick(zh, "脚本控制台输出", "Script console output");
+  case Text::A11yTabs:
+    return pick(zh, "脚本标签页", "Script tabs");
   case Text::ConsoleClear:
     return pick(zh, "清空", "Clear");
   case Text::ConsoleCopy:

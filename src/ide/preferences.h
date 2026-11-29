@@ -34,6 +34,7 @@ inline constexpr char kPythonExecutable[] = "general/pythonExecutable";
 inline constexpr char kPythonPath[] = "general/pythonPath";
 inline constexpr char kTabWidth[] = "general/tabWidth";
 inline constexpr char kApiStyle[] = "general/apiStyle";
+inline constexpr char kFontSize[] = "general/fontSize";
 inline constexpr char kHotkeyRun[] = "hotkeys/run";
 inline constexpr char kHotkeyStop[] = "hotkeys/stop";
 inline constexpr char kHotkeyScreenshot[] = "hotkeys/screenshot";
@@ -61,6 +62,7 @@ inline constexpr char kStopHotkey[] = "Alt+Shift+C";
 inline constexpr char kScreenshotHotkey[] = "Alt+Shift+2";
 inline constexpr int kTabWidth = 4;
 inline constexpr char kApiStyle[] = "both";
+inline constexpr int kFontSize = 10;
 
 // 鼠标/键盘时序默认值，与 src/core/settings.h 的 Settings 默认值保持一致。
 inline constexpr int kMouseMoveDelayMs = 250;
@@ -106,6 +108,9 @@ QString configuredPythonExecutable();
 
 // Width of one Tab indent, in spaces (defaults::kTabWidth, clamped 1..16).
 int configuredTabWidth();
+
+// UI font point size (defaults::kFontSize, clamped 8..16).
+int configuredFontSize();
 
 // Python API naming surface: "native", "compat" or "both" (default both).
 QString configuredApiStyle();
@@ -159,6 +164,8 @@ private:
   QComboBox* languageCombo_ = nullptr;
   QLabel* tabWidthLabel_ = nullptr;
   QSpinBox* tabWidthSpin_ = nullptr;
+  QLabel* fontSizeLabel_ = nullptr;
+  QSpinBox* fontSizeSpin_ = nullptr;
   QLabel* apiStyleLabel_ = nullptr;
   QComboBox* apiStyleCombo_ = nullptr;
   QLabel* pythonLabel_ = nullptr;

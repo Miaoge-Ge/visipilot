@@ -191,6 +191,14 @@ int configuredTabWidth()
   return qBound(1, stored, 16);
 }
 
+int configuredFontSize()
+{
+  QSettings settings;
+  const int stored =
+      settings.value(QString::fromLatin1(settings_key::kFontSize), defaults::kFontSize).toInt();
+  return qBound(8, stored, 16);
+}
+
 InputTimingValues configuredInputTiming()
 {
   QSettings settings;
@@ -272,6 +280,7 @@ void PreferencesDialog::buildUi()
 
   tabs_ = new QTabWidget(this);
   tabs_->setObjectName(QStringLiteral("preferencesTabs"));
+  tabs_->setAccessibleName(QStringLiteral("Preferences sections"));
   tabs_->addTab(createGeneralTab(), QString());
   tabs_->addTab(createHotkeysTab(), QString());
   tabs_->addTab(createInputTimingTab(), QString());
@@ -330,6 +339,14 @@ QWidget* PreferencesDialog::createGeneralTab()
   tabWidthSpin_->setValue(defaults::kTabWidth);
   form->addRow(tabWidthLabel_, tabWidthSpin_);
 
+  fontSizeLabel_ = new QLabel(page);
+  fontSizeSpin_ = new QSpinBox(page);
+  fontSizeSpin_->setObjectName(QStringLiteral("fontSizeSpin"));
+  fontSizeSpin_->setRange(8, 16);
+  fontSizeSpin_->setSuffix(QStringLiteral(" pt"));
+  fontSizeSpin_->setValue(defaults::kFontSize);
+  form->addRow(fontSizeLabel_, fontSizeSpin_);
+
   apiStyleLabel_ = new QLabel(page);
   apiStyleCombo_ = new QComboBox(page);
   apiStyleCombo_->setObjectName(QStringLiteral("apiStyleCombo"));
@@ -367,6 +384,13 @@ QWidget* PreferencesDialog::createGeneralTab()
   pageLayout->addLayout(form);
   pageLayout->addWidget(pythonHint_);
   pageLayout->addStretch(1);
+
+  setTabOrder(themeCombo_, languageCombo_);
+  setTabOrder(languageCombo_, tabWidthSpin_);
+  setTabOrder(tabWidthSpin_, fontSizeSpin_);
+  setTabOrder(fontSizeSpin_, apiStyleCombo_);
+  setTabOrder(apiStyleCombo_, pythonExecutableEdit_);
+  setTabOrder(pythonExecutableEdit_, pythonPathEdit_);
 
   connect(pythonBrowseButton_, &QPushButton::clicked, this,
           &PreferencesDialog::choosePythonExecutable);
@@ -462,6 +486,7 @@ void PreferencesDialog::loadSettings()
 
   tabWidthSpin_->setValue(
       settings.value(QString::fromLatin1(settings_key::kTabWidth), defaults::kTabWidth).toInt());
+  fontSizeSpin_->setValue(configuredFontSize());
 
   const int apiIndex = apiStyleCombo_->findData(configuredApiStyle());
   apiStyleCombo_->setCurrentIndex(apiIndex >= 0 ? apiIndex : 2);
@@ -512,6 +537,7 @@ void PreferencesDialog::saveSettings()
       QString::fromLatin1(settings_key::kLanguage),
       languageKey(languageCombo_->currentIndex() == 1 ? Lang::English : Lang::Chinese));
   settings.setValue(QString::fromLatin1(settings_key::kTabWidth), tabWidthSpin_->value());
+  settings.setValue(QString::fromLatin1(settings_key::kFontSize), fontSizeSpin_->value());
   const QString apiStyle = apiStyleCombo_->currentData().toString();
   settings.setValue(QString::fromLatin1(settings_key::kApiStyle), apiStyle);
   exportApiStyleEnvironment(apiStyle);
@@ -544,6 +570,7 @@ void PreferencesDialog::retranslateUi()
   themeLabel_->setText(localized(Text::PrefsTheme));
   languageLabel_->setText(localized(Text::PrefsLanguage));
   tabWidthLabel_->setText(localized(Text::PrefsTabWidth));
+  fontSizeLabel_->setText(localized(Text::PrefsFontSize));
   apiStyleLabel_->setText(localized(Text::PrefsApiStyle));
   retranslateCombo(apiStyleCombo_, {localized(Text::PrefsApiNative),
                                     localized(Text::PrefsApiCompat),
