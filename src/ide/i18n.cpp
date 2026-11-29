@@ -160,6 +160,14 @@ QString Translator::text(Text key) const
     return pick(zh, "语言", "Language");
   case Text::PrefsTabWidth:
     return pick(zh, "Tab 宽度（空格）", "Tab width (spaces)");
+  case Text::PrefsApiStyle:
+    return pick(zh, "Python API 风格", "Python API style");
+  case Text::PrefsApiNative:
+    return pick(zh, "原生 snake_case", "Native snake_case");
+  case Text::PrefsApiCompat:
+    return pick(zh, "兼容 camelCase", "Compatible camelCase");
+  case Text::PrefsApiBoth:
+    return pick(zh, "两者都导出", "Both surfaces");
   case Text::PrefsLanguageChinese:
     return pick(zh, "中文", "Chinese");
   case Text::PrefsLanguageEnglish:

@@ -1,24 +1,30 @@
-"""VisiPilot: SikuliX-compatible screen automation for Python 3.
+"""VisiPilot: native visual automation for Python 3.
 
-The compiled part lives in the ``_visipilot`` extension (``_visipilot.pyd`` next to this
-package). This module re-exports the public API explicitly so ``from visipilot
-import *`` gives scripts the same surface as ``from sikuli import *``.
+The compiled part lives in the ``_visipilot`` extension (``_visipilot.pyd`` next
+to this package). Two naming surfaces are available:
 
-Typical script::
+``native``
+    snake_case only: ``click``, ``double_click``, ``right_click``,
+    ``middle_click``, ``click_at``, ``type_text``, ``find_all``,
+    ``wait_vanish``. The builtin ``type`` is **not** shadowed.
 
-    from visipilot import *
+``compat``
+    camelCase aliases: ``type``/``typeText``, ``doubleClick``, ``rightClick``,
+    ``middleClick``, ``clickAt``, ``findAll``, ``waitVanish``.
 
-    initialize()
-    click("file_menu.png")
-    type("report_today.csv")          # type is an alias for type_text
-    assert exists("export_complete.png", 10)
+``both`` (default)
+    union of both, including ``type`` (which shadows the builtin; use
+    ``builtins.type`` when needed).
 
-``type`` deliberately shadows the Python builtin (compatibility §4.4); use
-``builtins.type`` when the builtin is needed, or call ``visipilot.type_text``.
+Select with the ``VISIPILOT_API`` environment variable or call
+``visipilot.configure_api("native"|"compat"|"both")`` before
+``from visipilot import *``. The IDE also exposes this as a preference.
 """
 
 from __future__ import annotations
 
+import os
+import sys
 import time as _time
 
 from _visipilot import (
@@ -56,28 +62,15 @@ from _visipilot import (
 )
 
 __version__ = version()
-
-# ---------------------------------------------------------------------------
-# SikuliX spelling aliases (compatibility §4.3)
-# ---------------------------------------------------------------------------
-
-#: ``type`` is an alias for :func:`type_text`; it shadows the builtin on
-#: ``from visipilot import *`` exactly like SikuliX does.
-type = type_text
-typeText = type_text
-doubleClick = double_click
-rightClick = right_click
-middleClick = middle_click
-clickAt = click_at
-waitVanish = wait_vanish
-findAll = find_all
 sleep = _time.sleep
 
-__all__ = [
-    # exceptions
+# ---------------------------------------------------------------------------
+# Naming surfaces
+# ---------------------------------------------------------------------------
+
+_COMMON = [
     "FindFailed",
     "NotInitialized",
-    # classes
     "Color",
     "ImagePath",
     "Key",
@@ -89,35 +82,107 @@ __all__ = [
     "Region",
     "Screen",
     "Settings",
-    # lifecycle / pure helpers
     "capture",
-    "find_in_image",
-    "initialize",
-    "shutdown",
-    "version",
-    # screen actions (snake_case)
     "click",
-    "click_at",
-    "double_click",
     "exists",
     "find",
-    "find_all",
+    "find_in_image",
     "hover",
-    "middle_click",
+    "initialize",
     "paste",
+    "shutdown",
+    "sleep",
+    "version",
+    "wait",
+    "configure_api",
+    "__version__",
+]
+
+_NATIVE_ONLY = [
+    "click_at",
+    "double_click",
+    "find_all",
+    "middle_click",
     "right_click",
     "type_text",
-    "wait",
     "wait_vanish",
-    # SikuliX spelling
+]
+
+_COMPAT_ONLY = [
+    "clickAt",
     "doubleClick",
     "findAll",
     "middleClick",
-    "clickAt",
     "rightClick",
-    "sleep",
     "type",
     "typeText",
     "waitVanish",
-    "__version__",
 ]
+
+_NATIVE_NAMES = set(_COMMON) | set(_NATIVE_ONLY)
+_COMPAT_NAMES = set(_COMMON) | set(_COMPAT_ONLY)
+
+# Keep the real objects so configure_api() can switch back and forth.
+_NATIVE_VALUES = {name: globals()[name] for name in _NATIVE_ONLY}
+_COMPAT_VALUES = {
+    "clickAt": click_at,
+    "doubleClick": double_click,
+    "findAll": find_all,
+    "middleClick": middle_click,
+    "rightClick": right_click,
+    "type": type_text,
+    "typeText": type_text,
+    "waitVanish": wait_vanish,
+}
+
+
+def _normalize_style(value: str) -> str:
+    style = (value or "").strip().lower().replace("_", "-")
+    if style in {"native", "snake", "snake-case"}:
+        return "native"
+    if style in {"compat", "sikuli", "camel", "camel-case"}:
+        return "compat"
+    if style in {"both", "all", "combined"}:
+        return "both"
+    print(
+        f"visipilot: unknown VISIPILOT_API value {value!r}; using 'both'",
+        file=sys.stderr,
+    )
+    return "both"
+
+
+def configure_api(style: str) -> str:
+    """Select the exported naming surface: native, compat or both.
+
+    Star imports that already happened are not retroactively changed; call this
+    before ``from visipilot import *`` (or use ``VISIPILOT_API``). Returns the
+    normalized style.
+    """
+    global _API_STYLE, __all__
+    normalized = _normalize_style(style)
+    _API_STYLE = normalized
+
+    # Remove everything that belongs to a surface which is not selected.
+    for name in _NATIVE_ONLY:
+        if normalized == "compat":
+            globals().pop(name, None)
+        else:
+            globals()[name] = _NATIVE_VALUES[name]
+    for name in _COMPAT_ONLY:
+        if normalized == "native":
+            globals().pop(name, None)
+        else:
+            globals()[name] = _COMPAT_VALUES[name]
+
+    if normalized == "native":
+        names = _NATIVE_NAMES
+    elif normalized == "compat":
+        names = _COMPAT_NAMES
+    else:
+        names = _NATIVE_NAMES | _COMPAT_NAMES
+    __all__ = [name for name in names if name in globals()]
+    return normalized
+
+
+_API_STYLE = _normalize_style(os.environ.get("VISIPILOT_API", "both"))
+configure_api(_API_STYLE)

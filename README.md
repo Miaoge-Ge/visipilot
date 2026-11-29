@@ -11,7 +11,7 @@ VisiPilot combines screen capture, template matching, mouse/keyboard automation,
 - **Capture & matching** — GDI capture (DIB zero-copy), similarity thresholds, `auto` / `sqdiff` / `ccorr` / `ccoeff`, multi-scale search, `findAll`, per-monitor DPI handling.
 - **Regions & screens** — `Screen`, `Region`, `Pattern`, `Match`, image paths and `.sikuli` project directories.
 - **CLI** — `find`, `click`, `wait`, `capture`, `type`, `scroll`, `run`; text or JSON output; file-source mode needs no desktop.
-- **Python API** — `from visipilot import *`; bare `click()`/`type()`/`Key` names are pre-bound by the runner; no `initialize()` call needed.
+- **Python API** — `from visipilot import *`; two selectable naming surfaces (`native` snake_case, `compat` camelCase, or both) via `VISIPILOT_API` / Preferences; bare `click()`/`type()`/`Key` names are pre-bound by the runner; no `initialize()` call needed.
 - **IDE** — inline screenshots, syntax highlighting, line numbers, file browser, console, script runner, desktop match preview, global hotkeys, light/dark themes, Chinese/English UI.
 - **Input timing** — move delay, press-and-hold duration, double-click interval, post-click delay, key hold/interval, typing interval and scroll delay are configurable from Settings, CLI and Preferences.
 - **Scriptable CLI** — `--algorithm`, timing flags, `--json`, stable exit codes.

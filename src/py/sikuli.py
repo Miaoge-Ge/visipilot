@@ -1,20 +1,19 @@
-"""SikuliX import shim.
+"""Compatibility import shim.
 
-Existing Jython scripts start with ``from sikuli import *``. With ``sikuli.py``
-on ``PYTHONPATH`` (it is copied next to ``_visipilot.pyd``) that line keeps working
-and provides the same names as :mod:`visipilot`, including the ``type`` alias.
+Scripts that start with ``from sikuli import *`` get the camelCase surface
+(``type``/``typeText``, ``doubleClick``, ``rightClick``, ``findAll``, ...)
+regardless of the process-wide ``VISIPILOT_API`` setting.
 """
 
 from __future__ import annotations
 
-import visipilot as sikuli  # noqa: F401  (kept as a compatibility alias)
-from visipilot import *  # noqa: F401,F403
-from visipilot import __version__, type_text  # noqa: F401
+import visipilot as sikuli
+from _visipilot import type_text
 
-# Overwrite the builtin inside this module so ``from sikuli import *`` exports
-# the SikuliX spelling (compatibility §4.4).
-type = type_text
+# The shim always presents the compatibility spelling.
+sikuli.configure_api("compat")
+from visipilot import *  # noqa: F401,F403
 
 __all__ = list(getattr(sikuli, "__all__", ()))
-if "type" not in __all__:
-    __all__.append("type")
+if "type_text" not in __all__:
+    __all__.append("type_text")

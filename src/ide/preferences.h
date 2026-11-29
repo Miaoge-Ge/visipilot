@@ -33,6 +33,7 @@ inline constexpr char kLanguage[] = "general/language";
 inline constexpr char kPythonExecutable[] = "general/pythonExecutable";
 inline constexpr char kPythonPath[] = "general/pythonPath";
 inline constexpr char kTabWidth[] = "general/tabWidth";
+inline constexpr char kApiStyle[] = "general/apiStyle";
 inline constexpr char kHotkeyRun[] = "hotkeys/run";
 inline constexpr char kHotkeyStop[] = "hotkeys/stop";
 inline constexpr char kHotkeyScreenshot[] = "hotkeys/screenshot";
@@ -59,6 +60,7 @@ inline constexpr char kRunHotkey[] = "Ctrl+F5";
 inline constexpr char kStopHotkey[] = "Alt+Shift+C";
 inline constexpr char kScreenshotHotkey[] = "Alt+Shift+2";
 inline constexpr int kTabWidth = 4;
+inline constexpr char kApiStyle[] = "both";
 
 // 鼠标/键盘时序默认值，与 src/core/settings.h 的 Settings 默认值保持一致。
 inline constexpr int kMouseMoveDelayMs = 250;
@@ -104,6 +106,10 @@ QString configuredPythonExecutable();
 
 // Width of one Tab indent, in spaces (defaults::kTabWidth, clamped 1..16).
 int configuredTabWidth();
+
+// Python API naming surface: "native", "compat" or "both" (default both).
+QString configuredApiStyle();
+void exportApiStyleEnvironment(const QString& style);
 
 // Folder containing the visipilot package + _visipilot.pyd. Stored value first, then
 // VISIPILOT_PYTHONPATH, then an upward search from the IDE executable for
@@ -153,6 +159,8 @@ private:
   QComboBox* languageCombo_ = nullptr;
   QLabel* tabWidthLabel_ = nullptr;
   QSpinBox* tabWidthSpin_ = nullptr;
+  QLabel* apiStyleLabel_ = nullptr;
+  QComboBox* apiStyleCombo_ = nullptr;
   QLabel* pythonLabel_ = nullptr;
   QLineEdit* pythonExecutableEdit_ = nullptr;
   QPushButton* pythonBrowseButton_ = nullptr;

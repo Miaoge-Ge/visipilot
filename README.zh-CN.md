@@ -11,7 +11,7 @@ VisiPilot 把截屏、模板匹配、鼠标键盘自动化、全局热键和脚�
 - **截图与匹配** — GDI 捕获（DIB 零拷贝）、相似度阈值、`auto` / `sqdiff` / `ccorr` / `ccoeff`、多尺度搜索、`findAll`、逐屏 DPI 处理。
 - **区域与屏幕** — `Screen`、`Region`、`Pattern`、`Match`、图片路径和 `.sikuli` 工程目录。
 - **CLI** — `find`、`click`、`wait`、`capture`、`type`、`scroll`、`run`；支持文本/JSON 输出；文件源模式不需要桌面。
-- **Python API** — `from visipilot import *`；runner 会自动注入 `click()`、`type()`、`Key` 等名字，不需要手动 `initialize()`。
+- **Python API** — `from visipilot import *`；可选两套命名（`native` snake_case、`compat` camelCase、或两者），通过 `VISIPILOT_API` / 偏好设置切换；runner 自动注入 `click()`、`type()`、`Key`，无需 `initialize()`。
 - **IDE** — 内嵌截图、语法高亮、行号、文件浏览区、控制台、脚本运行、桌面匹配预览、全局热键、深浅主题、中英界面。
 - **输入时序** — 移动延迟、按下保持时长、双击间隔、点击后延迟、按键保持/间隔、输入间隔、滚动延迟都可在设置、CLI 和偏好设置中调整。
 - **可脚本化 CLI** — `--algorithm`、时序参数、`--json`、稳定退出码。

@@ -296,6 +296,9 @@ int runEditorSelfTest(const QString& screenshotPath)
                      preferences.tabWidthSpin()->minimum() == 1 &&
                      preferences.tabWidthSpin()->maximum() == 16,
                  QStringLiteral("preferences expose a 1–16 Tab width setting"));
+    auto* apiStyle = preferences.findChild<QComboBox*>(QStringLiteral("apiStyleCombo"));
+    checks.check(apiStyle != nullptr && apiStyle->count() == 3,
+                 QStringLiteral("preferences expose native/compat/both API style"));
 
     // Step 25: the mouse/keyboard timing page (third tab, eight 0–5000 ms spin boxes).
     auto* preferencesTabs =

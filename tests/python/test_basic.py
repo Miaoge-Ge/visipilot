@@ -321,6 +321,19 @@ def check_click_api() -> None:
         raise AssertionError("invalid button should raise ValueError")
 
 
+def check_api_styles() -> None:
+    visipilot.configure_api("native")
+    assert hasattr(visipilot, "double_click")
+    assert not hasattr(visipilot, "doubleClick")
+    assert "type" not in visipilot.__all__
+    visipilot.configure_api("compat")
+    assert hasattr(visipilot, "doubleClick")
+    assert not hasattr(visipilot, "double_click")
+    assert "type" in visipilot.__all__
+    visipilot.configure_api("both")
+    assert hasattr(visipilot, "double_click") and hasattr(visipilot, "doubleClick")
+
+
 def check_not_initialized() -> None:
     target = demo_file("target.png")
     visipilot.shutdown()
@@ -357,6 +370,7 @@ def main() -> int:
         check("find_in_image_algorithm", check_find_in_image_algorithm)
         check("find_in_image_miss", check_find_in_image_miss)
         check("not_initialized", check_not_initialized)
+        check("api_styles", check_api_styles)
 
     visipilot.shutdown()
 

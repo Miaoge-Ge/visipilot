@@ -13,6 +13,37 @@ python -m visipilot.runner script.py arg1 arg2
 - 脚本正常结束退出码 0；未捕获异常打印 traceback 并退出 1；`sys.exit(n)` 原样透传。
 - 也可以显式 `from visipilot import *`，或使用 `python -c` / IDE 运行。
 
+## 1.1 API 风格（两套命名）
+
+VisiPilot 同时提供两套命名，默认都导出：
+
+| 风格 | 典型名字 |
+|---|---|
+| 原生 `native` | `click`、`double_click`、`right_click`、`middle_click`、`click_at`、`type_text`、`find_all`、`wait_vanish` |
+| 兼容 `compat` | `click`、`doubleClick`、`rightClick`、`middleClick`、`clickAt`、`type`/`typeText`、`findAll`、`waitVanish` |
+| `both`（默认） | 两套都可用；`type` 会覆盖 Python 内建，需内建时用 `builtins.type` |
+
+选择方式：
+
+```powershell
+$env:VISIPILOT_API = "native"   # 或 compat / both
+python -m visipilot.runner script.py
+```
+
+或脚本里在 `from visipilot import *` 之前：
+
+```python
+import visipilot
+visipilot.configure_api("native")
+from visipilot import *
+```
+
+IDE：**偏好设置 → 通用 → Python API 风格**，可选原生/兼容/两者；下次运行脚本时生效。
+
+- `native` 不导出 `type`，不会覆盖内建；
+- `compat` 不导出 `double_click`/`type_text` 等原生名，避免两套名字混用；
+- `from sikuli import *` 始终使用兼容风格。
+
 ## 2. 坐标与图案
 
 - 坐标一律是**逻辑像素**，左上角原点，允许负值（多显示器虚拟桌面）。

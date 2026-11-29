@@ -124,6 +124,28 @@ QString detectPythonPath()
 
 } // namespace
 
+QString configuredApiStyle()
+{
+  QSettings settings;
+  const QString stored =
+      settings.value(QString::fromLatin1(settings_key::kApiStyle),
+                     QString::fromLatin1(defaults::kApiStyle))
+          .toString()
+          .trimmed()
+          .toLower();
+  if (stored == QStringLiteral("native") || stored == QStringLiteral("compat") ||
+      stored == QStringLiteral("both"))
+  {
+    return stored;
+  }
+  return QString::fromLatin1(defaults::kApiStyle);
+}
+
+void exportApiStyleEnvironment(const QString& style)
+{
+  qputenv("VISIPILOT_API", style.toUtf8());
+}
+
 QString configuredPythonExecutable()
 {
   QSettings settings;
@@ -134,6 +156,8 @@ QString configuredPythonExecutable()
   // 导出成 VISIPILOT_*_MS，让子进程的 Python Runtime 在 initialize() 时读到最新
   // 偏好（包括上一次 IDE 会话保存的值）。值来自 QSettings，不依赖对话框是否打开。
   exportInputTimingEnvironment(configuredInputTiming());
+  // 脚本运行时选择 Python 命名面（native/compat/both），同样来自 QSettings。
+  exportApiStyleEnvironment(configuredApiStyle());
 
   if (!stored.isEmpty())
   {
@@ -306,6 +330,14 @@ QWidget* PreferencesDialog::createGeneralTab()
   tabWidthSpin_->setValue(defaults::kTabWidth);
   form->addRow(tabWidthLabel_, tabWidthSpin_);
 
+  apiStyleLabel_ = new QLabel(page);
+  apiStyleCombo_ = new QComboBox(page);
+  apiStyleCombo_->setObjectName(QStringLiteral("apiStyleCombo"));
+  apiStyleCombo_->addItem(QString(), QStringLiteral("native"));
+  apiStyleCombo_->addItem(QString(), QStringLiteral("compat"));
+  apiStyleCombo_->addItem(QString(), QStringLiteral("both"));
+  form->addRow(apiStyleLabel_, apiStyleCombo_);
+
   pythonLabel_ = new QLabel(page);
   auto* pythonRow = new QWidget(page);
   auto* pythonLayout = new QHBoxLayout(pythonRow);
@@ -431,6 +463,9 @@ void PreferencesDialog::loadSettings()
   tabWidthSpin_->setValue(
       settings.value(QString::fromLatin1(settings_key::kTabWidth), defaults::kTabWidth).toInt());
 
+  const int apiIndex = apiStyleCombo_->findData(configuredApiStyle());
+  apiStyleCombo_->setCurrentIndex(apiIndex >= 0 ? apiIndex : 2);
+
   pythonExecutableEdit_->setText(settings
                                      .value(QString::fromLatin1(settings_key::kPythonExecutable),
                                             QString::fromLatin1(defaults::kPythonExecutable))
@@ -477,6 +512,9 @@ void PreferencesDialog::saveSettings()
       QString::fromLatin1(settings_key::kLanguage),
       languageKey(languageCombo_->currentIndex() == 1 ? Lang::English : Lang::Chinese));
   settings.setValue(QString::fromLatin1(settings_key::kTabWidth), tabWidthSpin_->value());
+  const QString apiStyle = apiStyleCombo_->currentData().toString();
+  settings.setValue(QString::fromLatin1(settings_key::kApiStyle), apiStyle);
+  exportApiStyleEnvironment(apiStyle);
   settings.setValue(QString::fromLatin1(settings_key::kPythonExecutable),
                     pythonExecutableEdit_->text().trimmed());
   settings.setValue(QString::fromLatin1(settings_key::kPythonPath),
@@ -506,6 +544,10 @@ void PreferencesDialog::retranslateUi()
   themeLabel_->setText(localized(Text::PrefsTheme));
   languageLabel_->setText(localized(Text::PrefsLanguage));
   tabWidthLabel_->setText(localized(Text::PrefsTabWidth));
+  apiStyleLabel_->setText(localized(Text::PrefsApiStyle));
+  retranslateCombo(apiStyleCombo_, {localized(Text::PrefsApiNative),
+                                    localized(Text::PrefsApiCompat),
+                                    localized(Text::PrefsApiBoth)});
 
   pythonLabel_->setText(localized(Text::PrefsPythonExecutable));
   pythonBrowseButton_->setText(localized(Text::PrefsBrowse));
