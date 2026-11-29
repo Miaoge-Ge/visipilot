@@ -156,6 +156,85 @@ def check_script_globals_win() -> None:
         assert completed.stdout.splitlines()[-1] == "script value", completed.stdout
 
 
+def check_log_file() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        script = os.path.join(directory, "logged.py")
+        log = os.path.join(directory, "run.log")
+        with open(script, "w", encoding="utf-8") as handle:
+            handle.write('print("logged run")\n')
+        completed = _run(["-m", "visipilot.runner", "--log-file", log, script], directory)
+        assert completed.returncode == 0, (completed.returncode, completed.stderr)
+        assert os.path.isfile(log), log
+        text = open(log, encoding="utf-8").read()
+        assert "script " in text and "logged.py" in text, text
+        assert "exit 0" in text, text
+
+
+def check_log_dir_env() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        script = os.path.join(directory, "env_logged.py")
+        logs = os.path.join(directory, "logs")
+        with open(script, "w", encoding="utf-8") as handle:
+            handle.write('print("env log")\n')
+        environment = _environment()
+        environment["VISIPILOT_LOG_DIR"] = logs
+        completed = subprocess.run(
+            [sys.executable, "-m", "visipilot.runner", script],
+            cwd=directory,
+            env=environment,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        assert completed.returncode == 0, (completed.returncode, completed.stderr)
+        files = [name for name in os.listdir(logs) if name.endswith(".log")]
+        assert files, os.listdir(logs)
+        assert "exit 0" in open(os.path.join(logs, files[0]), encoding="utf-8").read()
+
+
+def check_quiet_and_verbose() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        script = os.path.join(directory, "quiet.py")
+        with open(script, "w", encoding="utf-8") as handle:
+            handle.write('print("quiet output")\n')
+        quiet = _run(["-m", "visipilot.runner", "--quiet", script], directory)
+        assert quiet.returncode == 0, (quiet.returncode, quiet.stderr)
+        assert "[visipilot] running " not in quiet.stdout, quiet.stdout
+        assert "quiet output" in quiet.stdout, quiet.stdout
+        verbose = _run(["-m", "visipilot.runner", "--verbose", script], directory)
+        assert verbose.returncode == 0, (verbose.returncode, verbose.stderr)
+        assert "[visipilot] running " in verbose.stdout, verbose.stdout
+
+
+def check_failure_log_and_screenshot() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        script = os.path.join(directory, "failure.py")
+        log = os.path.join(directory, "failure.log")
+        with open(script, "w", encoding="utf-8") as handle:
+            handle.write('raise RuntimeError("diagnosed")\n')
+        completed = _run(
+            ["-m", "visipilot.runner", "--log-file", log, "--verbose", script], directory
+        )
+        assert completed.returncode == 1, (completed.returncode, completed.stderr)
+        text = open(log, encoding="utf-8").read()
+        assert "RuntimeError" in text and "diagnosed" in text, text
+        assert "exit 1" in text, text
+        if "screenshot " in text:
+            shot = text.split("screenshot ", 1)[1].splitlines()[0]
+            assert os.path.isfile(shot), shot
+
+
+def check_script_arguments() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        script = os.path.join(directory, "args.py")
+        with open(script, "w", encoding="utf-8") as handle:
+            handle.write("import sys\nprint(sys.argv[1:])\n")
+        completed = _run(["-m", "visipilot.runner", script, "one", "two"], directory)
+        assert completed.returncode == 0, (completed.returncode, completed.stderr)
+        assert completed.stdout.splitlines()[-1] == "['one', 'two']", completed.stdout
+
+
 def main() -> int:
     check("success", check_success)
     check("failure", check_failure)
@@ -166,6 +245,11 @@ def main() -> int:
     check("injected_type_and_pattern", check_injected_type_and_pattern)
     check("script_name_is_main", check_script_name_is_main)
     check("script_globals_win", check_script_globals_win)
+    check("log_file", check_log_file)
+    check("log_dir_env", check_log_dir_env)
+    check("quiet_and_verbose", check_quiet_and_verbose)
+    check("failure_log_and_screenshot", check_failure_log_and_screenshot)
+    check("script_arguments", check_script_arguments)
     failed = [name for name, passed in RESULTS if not passed]
     print(f"{len(RESULTS) - len(failed)}/{len(RESULTS)} checks passed")
     return 1 if failed else 0

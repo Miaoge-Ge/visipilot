@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(visipilot VERSION 0.2.2 LANGUAGES CXX)
+project(visipilot VERSION 0.2.3 LANGUAGES CXX)
 
 # Shared warning flags for every first-party target.
 include(cmake/CompilerWarnings.cmake)

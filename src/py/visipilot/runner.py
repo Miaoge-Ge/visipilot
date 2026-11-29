@@ -1,22 +1,30 @@
-"""Run a SikuliX-style script with the ``visipilot`` runtime.
+"""Run a VisiPilot script with the native runtime.
 
 Usage::
 
-    python -m visipilot.runner script.py [args...]
+    python -m visipilot.runner [--log-file PATH] [--verbose|--quiet] script.py [args...]
 
 The script runs in its own directory (that directory is prepended to
 ``sys.path`` so ``find("button.png")`` and sibling imports resolve), with
 ``sys.argv`` rewritten to the script and its arguments. The public ``visipilot``
 names (``click``, ``type``/``type_text``, ``exists``, ``wait``, ``find``,
 ``Pattern``, ``Key``, ``Screen``, ...) are pre-bound in the script globals, so
-a runnable script no longer needs ``from visipilot import *``. A script's own
-imports and assignments still win over the injected defaults. Exceptions print
-a traceback to stderr and the process exits 1; a normal return exits 0 and
-``sys.exit(N)`` is passed through.
+a runnable script no longer needs ``from visipilot import *``.
+
+Diagnostics:
+
+- ``--log-file PATH`` writes a run log; if omitted, ``VISIPILOT_LOG_DIR`` enables
+  an automatic ``runner-<timestamp>-<pid>.log`` in that directory.
+- ``--verbose`` prints the log path and lifecycle phases; ``--quiet`` suppresses
+  the ``[visipilot] running`` marker (script output is unchanged).
+- On an uncaught exception the traceback is written to the log and, when the
+  runtime is initialized, a failure screenshot is saved next to the log.
+- Exceptions exit 1; ``sys.exit(N)`` is passed through; a normal return exits 0.
 """
 
 from __future__ import annotations
 
+import datetime as _datetime
 import os
 import runpy
 import sys
@@ -27,27 +35,91 @@ RUN_PREFIX = "[visipilot] running "
 
 
 def initial_globals() -> dict[str, object]:
-    """Public ``visipilot`` names pre-bound for the script.
-
-    ``runpy`` applies the mapping before the script body runs, so
-    ``click("x.png")`` works without an import; the script's own module-level
-    assignments and imports then replace the injected objects as usual.
-    ``__name__`` is set to ``__main__`` by ``runpy`` and is not part of the
-    mapping.
-    """
+    """Public ``visipilot`` names pre-bound for the script."""
     import visipilot as runtime
 
     return {name: getattr(runtime, name) for name in runtime.__all__ if hasattr(runtime, name)}
 
 
-def run(path: str, argv: list[str] | None = None) -> int:
+class _RunLog:
+    def __init__(self, path: str) -> None:
+        self.path = path
+        self._handle = None
+        if not path:
+            return
+        try:
+            parent = os.path.dirname(os.path.abspath(path))
+            if parent:
+                os.makedirs(parent, exist_ok=True)
+            self._handle = open(path, "w", encoding="utf-8")
+        except OSError as error:
+            print(f"visipilot.runner: cannot open log {path}: {error}", file=sys.stderr)
+            self.path = ""
+
+    def write(self, message: str) -> None:
+        if self._handle is not None:
+            self._handle.write(message.rstrip("\n") + "\n")
+            self._handle.flush()
+
+    def close(self) -> None:
+        if self._handle is not None:
+            self._handle.close()
+            self._handle = None
+
+
+def _default_log_path() -> str:
+    directory = os.environ.get("VISIPILOT_LOG_DIR", "").strip()
+    if not directory:
+        return ""
+    stamp = _datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    return os.path.join(directory, f"runner-{stamp}-{os.getpid()}.log")
+
+
+def _save_failure_screenshot(log_path: str) -> str:
+    """Best-effort desktop capture for a failed run; never masks the error."""
+    if not log_path:
+        return ""
+    target = os.path.splitext(log_path)[0] + "-failure.png"
+    try:
+        import visipilot as runtime
+
+        runtime.capture(target)
+        return target if os.path.exists(target) else ""
+    except BaseException:  # noqa: BLE001 - diagnostics must not replace the error
+        return ""
+
+
+def run(
+    path: str,
+    argv: list[str] | None = None,
+    *,
+    log_file: str = "",
+    verbose: bool = False,
+    quiet: bool = False,
+) -> int:
     """Execute one script file and return the process exit code."""
     script = os.path.abspath(path)
     if not os.path.isfile(script):
         print(f"visipilot.runner: no such script: {path}", file=sys.stderr)
         return 2
 
-    print(f"{RUN_PREFIX}{script}", flush=True)
+    log = _RunLog(log_file or _default_log_path())
+    if log.path:
+        log.write(f"start {_datetime.datetime.now().isoformat(timespec='seconds')}")
+        log.write(f"script {script}")
+        log.write(f"cwd {os.getcwd()}")
+        log.write(f"argv {argv or []}")
+        try:
+            import visipilot as runtime
+
+            log.write(f"version {runtime.version()}")
+        except Exception:  # noqa: BLE001 - version is optional metadata
+            pass
+        if verbose:
+            print(f"[visipilot] log {log.path}", flush=True)
+
+    if not quiet:
+        print(f"{RUN_PREFIX}{script}", flush=True)
 
     directory = os.path.dirname(script)
     if directory and directory not in sys.path:
@@ -56,27 +128,37 @@ def run(path: str, argv: list[str] | None = None) -> int:
     saved_argv = sys.argv
     sys.argv = [script, *(argv or [])]
     initialized = False
+    exit_code = 0
     try:
         import visipilot as runtime
 
-        # SikuliX scripts assume a ready runtime: click()/find() must not
-        # require an explicit initialize() call. initialize() is idempotent
-        # (it shuts down the previous session first), so this also covers a
-        # script that initializes itself later.
+        # Scripts assume a ready runtime: click()/find() must not require an
+        # explicit initialize() call. initialize() is idempotent.
         runtime.initialize("")
         initialized = True
+        if verbose:
+            print("[visipilot] running script", flush=True)
         runpy.run_path(script, run_name="__main__", init_globals=initial_globals())
     except SystemExit as exit_request:
         code = exit_request.code
         if code is None:
-            return 0
-        if isinstance(code, int):
-            return code
-        print(code, file=sys.stderr)
-        return 1
+            exit_code = 0
+        elif isinstance(code, int):
+            exit_code = code
+        else:
+            print(code, file=sys.stderr)
+            exit_code = 1
     except BaseException:  # noqa: BLE001 - a script may raise anything
+        exit_code = 1
+        traceback_text = traceback.format_exc()
         traceback.print_exc()
-        return 1
+        log.write("failure")
+        log.write(traceback_text)
+        shot = _save_failure_screenshot(log.path)
+        if shot:
+            log.write(f"screenshot {shot}")
+        if verbose and shot:
+            print(f"[visipilot] failure screenshot {shot}", flush=True)
     finally:
         sys.argv = saved_argv
         if initialized:
@@ -86,19 +168,58 @@ def run(path: str, argv: list[str] | None = None) -> int:
                 runtime.shutdown()
             except Exception:  # noqa: BLE001 - never mask the script result
                 pass
-    return 0
+        log.write(f"exit {exit_code}")
+        if verbose and log.path:
+            print(f"[visipilot] exit {exit_code}", flush=True)
+        log.close()
+    return exit_code
 
 
 def main(argv: list[str] | None = None) -> int:
     """Command line entry point for ``python -m visipilot.runner``."""
     args = list(sys.argv[1:] if argv is None else argv)
-    if not args:
-        print("usage: python -m visipilot.runner <script.py> [args...]", file=sys.stderr)
+    log_file = ""
+    verbose = False
+    quiet = False
+    index = 0
+    while index < len(args):
+        item = args[index]
+        if item in ("-h", "--help"):
+            print(
+                "usage: python -m visipilot.runner [--log-file PATH] "
+                "[--verbose|--quiet] <script.py> [args...]"
+            )
+            return 0
+        if item == "--log-file":
+            if index + 1 >= len(args):
+                print("visipilot.runner: --log-file requires a path", file=sys.stderr)
+                return 2
+            log_file = args[index + 1]
+            index += 2
+            continue
+        if item == "--verbose":
+            verbose = True
+            index += 1
+            continue
+        if item == "--quiet":
+            quiet = True
+            index += 1
+            continue
+        if item == "--":
+            index += 1
+            break
+        if item.startswith("-"):
+            print(f"visipilot.runner: unknown option {item}", file=sys.stderr)
+            return 2
+        break
+    if index >= len(args):
+        print(
+            "usage: python -m visipilot.runner [--log-file PATH] "
+            "[--verbose|--quiet] <script.py> [args...]",
+            file=sys.stderr,
+        )
         return 2
-    if args[0] in ("-h", "--help"):
-        print("usage: python -m visipilot.runner <script.py> [args...]")
-        return 0
-    return run(args[0], args[1:])
+    return run(args[index], args[index + 1:], log_file=log_file, verbose=verbose, quiet=quiet)
 
 
 if __name__ == "__main__":

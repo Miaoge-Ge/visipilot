@@ -13,6 +13,20 @@ python -m visipilot.runner script.py arg1 arg2
 - 脚本正常结束退出码 0；未捕获异常打印 traceback 并退出 1；`sys.exit(n)` 原样透传。
 - 也可以显式 `from visipilot import *`，或使用 `python -c` / IDE 运行。
 
+### 运行日志与失败诊断
+
+```powershell
+python -m visipilot.runner --log-file run.log script.py
+$env:VISIPILOT_LOG_DIR = "logs"
+python -m visipilot.runner script.py
+```
+
+- `--log-file PATH`：记录开始时间、脚本路径、cwd、argv、版本、异常 traceback、退出码。
+- `VISIPILOT_LOG_DIR`：未指定 `--log-file` 时自动生成 `runner-<时间>-<pid>.log`。
+- `--verbose`：打印日志路径与运行阶段；`--quiet`：不打印启动标记。
+- 失败时会尝试在日志旁保存 `*-failure.png`（桌面可用时）。
+- 选项必须在脚本路径之前；脚本参数原样进入 `sys.argv`，`--` 可结束选项解析。
+
 ## 1.1 API 风格（两套命名）
 
 VisiPilot 同时提供两套命名，默认都导出：

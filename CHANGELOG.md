@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.2.3] — 2026-11-29
+
+### Added
+
+- Runner `--log-file PATH` writes start metadata, script path, cwd, argv,
+  version, failure traceback and final exit code.
+- `VISIPILOT_LOG_DIR` enables automatic `runner-<timestamp>-<pid>.log` files.
+- Runner `--verbose` prints the log path and lifecycle phases.
+- Runner `--quiet` suppresses the `[visipilot] running` marker.
+- Failure diagnostics save a `*-failure.png` screenshot next to the log when a
+  desktop capture is available.
+- Uncaught exceptions are written to the log with the full traceback while
+  still printing to stderr and exiting 1.
+- Runner option parsing supports `--`, script arguments and clear unknown-option
+  errors before the script starts.
+- Runner tests now cover log files, log directories, quiet/verbose, failure
+  diagnostics and argument passing.
+- `docs/scripting.md` documents runner diagnostics and log locations.
+- Version 0.2.3 metadata.
+
 ## [0.2.2] — 2026-11-29
 
 ### Added
