@@ -35,10 +35,6 @@ namespace
 
 using Clock = std::chrono::steady_clock;
 
-/// `dragDrop` 的缺口说明（固定 detail，便于脚本/日志检索）。
-constexpr std::string_view kDragDropDetail =
-    "dragDrop is deferred past step 11: AutomationActor has no mouse press/release primitive";
-
 /// `keyDown` 的缺口说明。
 constexpr std::string_view kKeyDownDetail =
     "keyDown is deferred past step 11: AutomationActor does not expose InputSink::key_down";
@@ -571,18 +567,16 @@ Result<void> Region::hover(const Match& target)
 
 Result<void> Region::dragDrop(const Region& from, const Region& to)
 {
-  // 未实现：见 region.h 文件头与 kDragDropDetail 的说明。刻意不"近似"成两次点击：
-  // 那会在真实桌面上产生"在起点按了一下、在终点又按了一下"的副作用，比报错更难查。
-  (void)from;
-  (void)to;
-  return Error{ErrorCode::NotInitialized, std::string{kDragDropDetail}};
+  return screen_->actor().drag(from.rect_.center(), to.rect_.center(),
+                               platform::MouseButton::left,
+                               std::chrono::milliseconds{40});
 }
 
 Result<void> Region::dragDrop(const Match& from, const Match& to)
 {
-  (void)from;
-  (void)to;
-  return Error{ErrorCode::NotInitialized, std::string{kDragDropDetail}};
+  return screen_->actor().drag(from.rect.center(), to.rect.center(),
+                               platform::MouseButton::left,
+                               std::chrono::milliseconds{40});
 }
 
 Result<void> Region::type(std::string_view utf8)

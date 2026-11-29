@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.2.1] — 2026-11-29
+
+### Added
+
+- `scroll(image, delta=1)` and `scroll_at(x, y, delta=1)` for image-relative and
+  absolute wheel input.
+- `move_to(x, y)` and `mouse_down` / `mouse_up` for explicit press/release
+  sequences.
+- `drag_drop(from_x, from_y, to_x, to_y, hold_ms=-1, button="left")` backed by
+  real `mouse_down` → move → `mouse_up` in `AutomationActor`.
+- `Region::dragDrop(Region, Region)` / `dragDrop(Match, Match)` now perform the
+  real drag instead of returning `NotInitialized`.
+- `key(*keys)` / `hotkey(*keys)` for key combinations such as
+  `key("CTRL", "S")`.
+- CLI `click --dry-run` reports the found target without injecting input.
+- CLI `doctor [--json]` prints version, paths, settings, OCR/plugin status.
+- Python `native` / `compat` / `both` surface selector via `VISIPILOT_API`,
+  `configure_api()` and the IDE General preference.
+- CLI tests use version-agnostic regexes; Region tests cover the real drag
+  event sequence.
+- Version bumped to 0.2.1 with docs and package metadata.
+
 ## [0.2.0] — 2026-11-28
 
 First VisiPilot release.

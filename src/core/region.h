@@ -29,10 +29,10 @@
  * - **`findText`/`readText` 不在本版本**：本版本不内置文本识别（扩展位见
  *   `core/ocr_provider.h`）。这里**不声明占位方法**，避免留下"永远返回
  *   NotInitialized"的死接口；接入文本识别时再补声明与实现。
- * - **`dragDrop`/`keyDown`/`keyUp` 暂缓**：`AutomationActor`（Step 8）只暴露
- *   `capture`/`move_to`/`click`/`scroll`/`type_text`/`key`，没有"按下/抬起"原语；而架构
- *   §6 规定 Region 不得绕过 actor 直接调 `ScreenBackend`/`InputSink`。因此三者保留签名、
- *   返回 `NotInitialized` + 说明缺口的 detail，待 actor 增补原语后接线。
+ * - **`dragDrop` 已实现**：`AutomationActor` 增补了 `mouse_down`/`mouse_up`/`drag`，
+ *   Region 通过 actor 完成真实按下-移动-抬起，不绕过后端。
+ * - **`keyDown`/`keyUp` 暂缓**：`AutomationActor` 只暴露 `key` 组合键，没有独立
+ *   按下/抬起原语；因此两者保留签名，返回 `NotInitialized` + 说明缺口。
  *
  * ## 缓存
  *
@@ -379,10 +379,9 @@ public:
   Result<void> hover(const Match& target);
 
   /**
-   * @brief 从 `from` 拖到 `to`（**本步未实现**，见文件头）。
+   * @brief 从 `from` 的中心拖到 `to` 的中心（按下、移动、抬起）。
    *
-   * `AutomationActor` 没有鼠标按下/抬起原语，Region 又不能绕过 actor 直接调后端，因此
-   * 这里返回 `NotInitialized` + 说明缺口的 detail，而不是做一个"只点两下"的假拖拽。
+   * 走 `AutomationActor::drag`，任何失败/中止都会补发 mouse_up。
    */
   Result<void> dragDrop(const Region& from, const Region& to);
 

@@ -52,7 +52,7 @@ def check_shared_surface() -> None:
 
 
 def check_version() -> None:
-    assert sikuli.__version__ == "0.2.0", sikuli.__version__
+    assert sikuli.__version__ == "0.2.1", sikuli.__version__
 
 
 def check_all_names_exist() -> None:

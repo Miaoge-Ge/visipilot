@@ -31,7 +31,7 @@ endif()
 # Run the real executable so the user-visible version banner stays covered.
 add_test(NAME cli.version COMMAND visipilot_cli --version)
 set_tests_properties(cli.version PROPERTIES
-  PASS_REGULAR_EXPRESSION "visipilot 0\\.2\\.0"
+  PASS_REGULAR_EXPRESSION "visipilot [0-9]+\\.[0-9]+\\.[0-9]+"
   TIMEOUT 30
 )
 
@@ -52,14 +52,14 @@ set_tests_properties(cli.no_args PROPERTIES
 # Short forms cover the second operand of each `||`.
 add_test(NAME cli.short_version COMMAND visipilot_cli -v)
 set_tests_properties(cli.short_version PROPERTIES
-  PASS_REGULAR_EXPRESSION "visipilot 0\\.2\\.0"
+  PASS_REGULAR_EXPRESSION "visipilot [0-9]+\\.[0-9]+\\.[0-9]+"
   TIMEOUT 30
 )
 
 # Step 12 adds the subcommand spelling on top of the global flag.
 add_test(NAME cli.version_subcommand COMMAND visipilot_cli version)
 set_tests_properties(cli.version_subcommand PROPERTIES
-  PASS_REGULAR_EXPRESSION "visipilot 0\\.2\\.0 \\([^)]+\\)"
+  PASS_REGULAR_EXPRESSION "visipilot [0-9]+\\.[0-9]+\\.[0-9]+ \\([^)]+\\)"
   TIMEOUT 30
 )
 

@@ -813,6 +813,11 @@ visipilot::ClickOptions click_options_from(const std::string& button, int count,
   return options;
 }
 
+platform::MouseButton mouse_button_from(const std::string& button)
+{
+  return click_options_from(button, 1, -1, -1, -1, -1).button;
+}
+
 // ---------------------------------------------------------------------------
 // 操作实现（全部不碰 Python API，可在释放 GIL 时执行）
 // ---------------------------------------------------------------------------
@@ -1773,6 +1778,117 @@ void bind_functions(py::module_& module)
       py::arg("double_click_ms") = -1, py::arg("post_click_ms") = -1,
       py::arg("button") = "left", py::arg("count") = 1,
       "Click an absolute screen point (logical pixels).");
+  module.def(
+      "scroll",
+      [](py::object image, int delta, const std::string& algorithm)
+      {
+        ScreenRef ref = runtime().require_screen();
+        py::object found = find_target(
+            RegionTarget{ref, ref.screen->getBounds(), fs::path{}}, image, algorithm);
+        auto* match = found.cast<PyMatch*>();
+        require_ok(
+            [&]() -> Result<void>
+            {
+              py::gil_scoped_release release;
+              return ref.screen->actor().scroll(match->match.rect.center(), delta);
+            }());
+      },
+      py::arg("image"), py::arg("delta") = 1, py::arg("algorithm") = "",
+      "Find an image and scroll the wheel over its centre.");
+  module.def(
+      "scroll_at",
+      [](int x, int y, int delta)
+      {
+        ScreenRef ref = runtime().require_screen();
+        require_ok(
+            [&]() -> Result<void>
+            {
+              py::gil_scoped_release release;
+              return ref.screen->actor().scroll(Point{x, y}, delta);
+            }());
+      },
+      py::arg("x"), py::arg("y"), py::arg("delta") = 1,
+      "Scroll the wheel over an absolute screen point.");
+  module.def(
+      "move_to",
+      [](int x, int y)
+      {
+        ScreenRef ref = runtime().require_screen();
+        require_ok(
+            [&]() -> Result<void>
+            {
+              py::gil_scoped_release release;
+              return ref.screen->actor().move_to(Point{x, y});
+            }());
+      },
+      py::arg("x"), py::arg("y"), "Move the cursor to an absolute screen point.");
+  module.def(
+      "drag_drop",
+      [](int from_x, int from_y, int to_x, int to_y, int hold_ms, const std::string& button)
+      {
+        const std::chrono::milliseconds hold =
+            hold_ms < 0 ? std::chrono::milliseconds{40}
+                        : std::chrono::milliseconds(std::clamp(hold_ms, 0, 5000));
+        const platform::MouseButton mouse_button = mouse_button_from(button);
+        ScreenRef ref = runtime().require_screen();
+        require_ok(
+            [&]() -> Result<void>
+            {
+              py::gil_scoped_release release;
+              return ref.screen->actor().drag(Point{from_x, from_y}, Point{to_x, to_y},
+                                              mouse_button, hold);
+            }());
+      },
+      py::arg("from_x"), py::arg("from_y"), py::arg("to_x"), py::arg("to_y"),
+      py::arg("hold_ms") = -1, py::arg("button") = "left",
+      "Press at (from_x, from_y), move to (to_x, to_y), release.");
+  module.def(
+      "mouse_down",
+      [](int x, int y, const std::string& button)
+      {
+        const platform::MouseButton mouse_button = mouse_button_from(button);
+        ScreenRef ref = runtime().require_screen();
+        require_ok(
+            [&]() -> Result<void>
+            {
+              py::gil_scoped_release release;
+              return ref.screen->actor().mouse_down(Point{x, y}, mouse_button);
+            }());
+      },
+      py::arg("x"), py::arg("y"), py::arg("button") = "left",
+      "Press a mouse button at an absolute point (pair with mouse_up).");
+  module.def(
+      "mouse_up",
+      [](int x, int y, const std::string& button)
+      {
+        const platform::MouseButton mouse_button = mouse_button_from(button);
+        ScreenRef ref = runtime().require_screen();
+        require_ok(
+            [&]() -> Result<void>
+            {
+              py::gil_scoped_release release;
+              return ref.screen->actor().mouse_up(Point{x, y}, mouse_button);
+            }());
+      },
+      py::arg("x"), py::arg("y"), py::arg("button") = "left",
+      "Release a mouse button at an absolute point.");
+  const auto press_keys = [](py::args keys)
+  {
+    ScreenRef ref = runtime().require_screen();
+    platform::KeyCombo combo;
+    for (py::handle key : keys)
+    {
+      combo.parts.push_back(py::cast<std::string>(key));
+    }
+    require_ok(
+        [&]() -> Result<void>
+        {
+          py::gil_scoped_release release;
+          return ref.screen->actor().key(combo);
+        }());
+  };
+  module.def("key", press_keys, "Press a key combination, e.g. key('CTRL', 'S').");
+  module.def("hotkey", press_keys, "Alias for key().");
   module.def(
       "hover",
       [](py::object image, const std::string& algorithm)

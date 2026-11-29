@@ -332,6 +332,65 @@ Result<void> AutomationActor::click(Point point, const ClickOptions& options)
                       wait);
 }
 
+Result<void> AutomationActor::mouse_down(Point point, platform::MouseButton mouse_button)
+{
+  return submit<void>([this, point, mouse_button]()
+                      { return platform_.screen->mouse_down(point, mouse_button); },
+                      command_wait(std::chrono::milliseconds{0}));
+}
+
+Result<void> AutomationActor::mouse_up(Point point, platform::MouseButton mouse_button)
+{
+  return submit<void>([this, point, mouse_button]()
+                      { return platform_.screen->mouse_up(point, mouse_button); },
+                      command_wait(std::chrono::milliseconds{0}));
+}
+
+Result<void> AutomationActor::drag(Point from, Point to, platform::MouseButton mouse_button,
+                                   std::chrono::milliseconds hold)
+{
+  if (hold < std::chrono::milliseconds{0})
+  {
+    hold = std::chrono::milliseconds{0};
+  }
+  const std::chrono::milliseconds wait =
+      command_wait(hold + std::chrono::milliseconds{500});
+  return submit<void>([this, from, to, mouse_button, hold]() -> Result<void>
+                      {
+                        Result<void> result = platform_.screen->move_to(from);
+                        if (!result.has_value())
+                        {
+                          return result;
+                        }
+                        result = platform_.screen->mouse_down(from, mouse_button);
+                        if (!result.has_value())
+                        {
+                          return result;
+                        }
+                        const auto release = [this, to, mouse_button]()
+                        { (void)platform_.screen->mouse_up(to, mouse_button); };
+                        if (!sleep_interruptible(hold))
+                        {
+                          release();
+                          return aborted_error();
+                        }
+                        result = platform_.screen->move_to(to);
+                        if (!result.has_value())
+                        {
+                          release();
+                          return result;
+                        }
+                        result = platform_.screen->mouse_up(to, mouse_button);
+                        if (!result.has_value())
+                        {
+                          release();
+                          return result;
+                        }
+                        return {};
+                      },
+                      wait);
+}
+
 Result<void> AutomationActor::scroll(Point point, int delta)
 {
   const InputTiming timing = timing_snapshot();

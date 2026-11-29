@@ -157,6 +157,25 @@ region.right_click("button.png")
 
 这些方法使用当前 `Settings` 的全局时序；需要按次覆盖时使用模块级 `click` / `double_click` / `right_click` / `middle_click`。
 
+## 4.1 滚动、移动、拖拽与按键
+
+```python
+scroll("list.png", delta=3)       # 找到图片，在中心滚动 3 格
+scroll_at(400, 300, delta=-2)     # 在绝对坐标滚动
+move_to(400, 300)                 # 只移动光标
+
+mouse_down(400, 300)              # 按下（必须自行配对 mouse_up）
+mouse_up(400, 300)
+
+drag_drop(100, 200, 500, 200)     # 从 (100,200) 拖到 (500,200)
+drag_drop(100, 200, 500, 200, hold_ms=120, button="left")
+
+key("CTRL", "S")                  # 组合键
+hotkey("ALT", "F4")               # hotkey 是 key 的别名
+```
+
+`drag_drop` 的真实顺序是移动→按下→保持→移动→抬起；任何一步失败/中止都会补发 mouse_up。`hold_ms=-1` 使用默认 40ms。
+
 ## 5. 键盘与文本
 
 ```python

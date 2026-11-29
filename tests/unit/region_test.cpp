@@ -1022,7 +1022,7 @@ TEST_CASE("Region: action failures propagate", "[region]")
   CHECK(region.doubleClick(match).error().code == ErrorCode::InputBlocked);
 }
 
-TEST_CASE("Region: dragDrop, keyDown and keyUp are deferred", "[region]")
+TEST_CASE("Region: dragDrop drives the pointer, keyDown/keyUp are deferred", "[region]")
 {
   FakeRig rig;
   Region from = rig.region(Rect{0, 0, 10, 10});
@@ -1030,13 +1030,36 @@ TEST_CASE("Region: dragDrop, keyDown and keyUp are deferred", "[region]")
   const Match match{Rect{0, 0, 4, 4}, 0.9};
 
   const auto drag_regions = from.dragDrop(from, to);
-  REQUIRE_FALSE(drag_regions.has_value());
-  CHECK(drag_regions.error().code == ErrorCode::NotInitialized);
-  CHECK(drag_regions.error().detail.find("dragDrop") != std::string::npos);
+  REQUIRE(drag_regions.has_value());
 
   const auto drag_matches = from.dragDrop(match, match);
-  REQUIRE_FALSE(drag_matches.has_value());
-  CHECK(drag_matches.error().code == ErrorCode::NotInitialized);
+  REQUIRE(drag_matches.has_value());
+
+  const std::vector<ScreenEvent>& events = rig.backend->events();
+  REQUIRE(events.size() == 8U);
+  const auto check_move = [&events](std::size_t index, Point at)
+  {
+    CHECK(std::holds_alternative<MoveEvent>(events[index]));
+    CHECK(std::get<MoveEvent>(events[index]) == MoveEvent{at});
+  };
+  const auto check_down = [&events](std::size_t index, Point at)
+  {
+    CHECK(std::holds_alternative<MouseDownEvent>(events[index]));
+    CHECK(std::get<MouseDownEvent>(events[index]) == MouseDownEvent{at, MouseButton::left});
+  };
+  const auto check_up = [&events](std::size_t index, Point at)
+  {
+    CHECK(std::holds_alternative<MouseUpEvent>(events[index]));
+    CHECK(std::get<MouseUpEvent>(events[index]) == MouseUpEvent{at, MouseButton::left});
+  };
+  check_move(0, Point{5, 5});
+  check_down(1, Point{5, 5});
+  check_move(2, Point{55, 55});
+  check_up(3, Point{55, 55});
+  check_move(4, Point{2, 2});
+  check_down(5, Point{2, 2});
+  check_move(6, Point{2, 2});
+  check_up(7, Point{2, 2});
 
   const auto down = from.keyDown(KeyCombo{{"Ctrl"}});
   REQUIRE_FALSE(down.has_value());
@@ -1047,10 +1070,6 @@ TEST_CASE("Region: dragDrop, keyDown and keyUp are deferred", "[region]")
   REQUIRE_FALSE(up.has_value());
   CHECK(up.error().code == ErrorCode::NotInitialized);
   CHECK(up.error().detail.find("keyUp") != std::string::npos);
-
-  // 未实现的方法不能偷偷产生输入/点击副作用。
-  CHECK(rig.backend->events().empty());
-  CHECK(rig.input->events().empty());
 }
 
 TEST_CASE("Region: getColor reads the captured pixel", "[region]")

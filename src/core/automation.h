@@ -261,6 +261,24 @@ public:
   Result<void> click(Point point, const ClickOptions& options);
 
   /**
+   * @brief 在 `point` 处按下鼠标键（不抬起）。
+   *
+   * 调用方必须保证随后有 `mouse_up`；用于拖拽或需要长按的场景。
+   */
+  Result<void> mouse_down(Point point, platform::MouseButton mouse_button);
+
+  /// @brief 在 `point` 处抬起鼠标键。
+  Result<void> mouse_up(Point point, platform::MouseButton mouse_button);
+
+  /**
+   * @brief 从 `from` 拖到 `to`：移动 → 按下 → 保持 → 移动 → 抬起。
+   *
+   * 任何一步失败或中止都会尽力补发 `mouse_up`，避免桌面停在按住状态。
+   */
+  Result<void> drag(Point from, Point to, platform::MouseButton mouse_button,
+                    std::chrono::milliseconds hold);
+
+  /**
    * @brief 在 `point` 处滚动滚轮。
    * @param point 目标逻辑坐标。
    * @param delta 滚动格数（正数向上/远离用户）。

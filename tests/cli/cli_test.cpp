@@ -269,7 +269,7 @@ TEST_CASE("cli: version, help and no-argument paths", "[cli][parse]")
 {
   const std::string banner = "visipilot " + std::string{visipilot::version_string()} + " (" +
                              std::string{visipilot::version_stage()} + ")\n";
-  CHECK(banner.rfind("visipilot 0.2.0 (", 0) == 0);
+  CHECK(banner.rfind("visipilot " + std::string{visipilot::version_string()} + " (", 0) == 0);
   CHECK(banner.back() == '\n');
 
   SECTION("version subcommand")
@@ -294,7 +294,7 @@ TEST_CASE("cli: version, help and no-argument paths", "[cli][parse]")
     CHECK(result.code == 0);
     const nlohmann::json body = parse_json(result.out);
     CHECK(body.at("ok").get<bool>());
-    CHECK(body.at("version").get<std::string>() == "0.2.0");
+    CHECK(body.at("version").get<std::string>() == std::string{visipilot::version_string()});
     CHECK(body.at("stage").get<std::string>() == visipilot::version_stage());
   }
 

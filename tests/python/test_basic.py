@@ -114,8 +114,8 @@ def expect_find_failed(function):
 
 
 def check_version() -> None:
-    assert visipilot.version() == "0.2.0", visipilot.version()
-    assert visipilot.__version__ == "0.2.0", visipilot.__version__
+    assert visipilot.version() == "0.2.1", visipilot.version()
+    assert visipilot.__version__ == "0.2.1", visipilot.__version__
 
 
 def check_key_constants() -> None:
@@ -321,6 +321,17 @@ def check_click_api() -> None:
         raise AssertionError("invalid button should raise ValueError")
 
 
+def check_input_actions() -> None:
+    visipilot.move_to(5, 6)
+    visipilot.scroll_at(5, 6, 2)
+    visipilot.mouse_down(5, 6)
+    visipilot.mouse_up(5, 6)
+    visipilot.drag_drop(5, 6, 15, 16, hold_ms=1)
+    visipilot.key("CTRL", "S")
+    assert callable(visipilot.hotkey)
+    assert callable(visipilot.scroll)
+
+
 def check_api_styles() -> None:
     visipilot.configure_api("native")
     assert hasattr(visipilot, "double_click")
@@ -361,6 +372,7 @@ def main() -> int:
         check("screen_api", check_screen_api)
         check("screen_errors", check_screen_errors)
         check("click_api", check_click_api)
+        check("input_actions", check_input_actions)
         check("settings_roundtrip", check_settings_roundtrip)
         check("input_timing_settings", check_input_timing_settings)
         check("image_path", check_image_path)

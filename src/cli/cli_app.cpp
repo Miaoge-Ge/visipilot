@@ -53,6 +53,7 @@
 #include "core/image.h"
 #include "core/match.h"
 #include "core/pattern.h"
+#include "core/paths.h"
 #include "core/region.h"
 #include "core/result.h"
 #include "core/screen.h"
@@ -702,6 +703,7 @@ struct ClickOptions
   double similarity = kDefaultSimilarity;
   int count = 1;
   TimingOptions timing;
+  bool dry_run = false;
   bool json = false;
 };
 
@@ -847,6 +849,11 @@ int command_click(const ClickOptions& options, bool json, const std::string& fak
     return report_error(match.error(), json, out, err);
   }
 
+  if (options.dry_run)
+  {
+    print_click(match.value(), match.value().rect.center(), false, json, out);
+    return kExitSuccess;
+  }
   Result<void> clicked = perform_click(screen, search_region, match.value(), button, options.count);
   if (!clicked)
   {
@@ -1019,6 +1026,48 @@ int command_capture(const CaptureOptions& options, bool json, const std::string&
   return kExitSuccess;
 }
 
+int command_doctor(bool json, std::ostream& out)
+{
+  const auto path_text = [](const std::filesystem::path& value)
+  { return value.string(); };
+  const char* settings_env = std::getenv("VISIPILOT_SETTINGS");
+  const std::string settings =
+      settings_env != nullptr && *settings_env != '\0' ? settings_env : "settings.json";
+  const char* arch =
+#if defined(_WIN64)
+      "x64";
+#else
+      "x86";
+#endif
+
+  if (json)
+  {
+    Json body = Json::object();
+    body["ok"] = true;
+    body["version"] = std::string{version_string()};
+    body["stage"] = std::string{version_stage()};
+    body["platform"] = std::string{"windows-"} + arch;
+    body["app_data"] = path_text(app_data_dir());
+    body["logs"] = path_text(log_dir());
+    body["python"] = path_text(python_dir());
+    body["settings"] = settings;
+    body["ocr"] = "not-built";
+    body["plugins"] = (app_data_dir() / "plugins").string();
+    out << body.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << '\n';
+    return kExitSuccess;
+  }
+
+  out << version_banner() << '\n'
+      << "platform: windows-" << arch << '\n'
+      << "app_data: " << path_text(app_data_dir()) << '\n'
+      << "logs: " << path_text(log_dir()) << '\n'
+      << "python: " << path_text(python_dir()) << '\n'
+      << "settings: " << settings << '\n'
+      << "ocr: not built (provider extension seam)\n"
+      << "plugins: " << (app_data_dir() / "plugins").string() << '\n';
+  return kExitSuccess;
+}
+
 int command_version(bool json, std::ostream& out)
 {
   if (json)
@@ -1102,6 +1151,9 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
   bool version_json = false;
   CLI::App* version = app.add_subcommand("version", "Print version and exit");
   version->add_flag("--json", version_json, "Output JSON");
+  bool doctor_json = false;
+  CLI::App* doctor = app.add_subcommand("doctor", "Print environment and capability diagnostics");
+  doctor->add_flag("--json", doctor_json, "Output JSON");
 
   FindOptions find_options;
   CLI::App* find = app.add_subcommand("find", "Find a pattern on the screen or in an image");
@@ -1142,6 +1194,8 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
   click->add_option("--count", click_options.count, "Click count (1 or 2)")
       ->check(CLI::IsMember(std::vector<int>{1, 2}))
       ->capture_default_str();
+  click->add_flag("--dry-run", click_options.dry_run,
+                  "Find and report the target without injecting a click");
   add_timing_options(click, click_options.timing);
   click->add_flag("--json", click_options.json, "Output JSON");
 
@@ -1280,7 +1334,7 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
   // before unknown options, which hides the more useful ExtrasError. Handle the
   // "only global flags" case here instead.
   if (!*version && !*find && !*click && !*type_command && !*scroll && !*wait && !*capture &&
-      !*run)
+      !*run && !*doctor)
   {
     return report_usage_error("no subcommand given", json, out, err);
   }
@@ -1288,6 +1342,10 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
   if (*version)
   {
     return command_version(json || version_json, out);
+  }
+  if (*doctor)
+  {
+    return command_doctor(json || doctor_json, out);
   }
   if (*find)
   {
