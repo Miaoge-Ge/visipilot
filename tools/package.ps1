@@ -430,6 +430,15 @@ if (-not $SkipIde)
     "failed to copy the launcher to the package root"
 }
 
+# Per-user installer, uninstaller and update checker at the package root.
+foreach ($name in @("install.ps1", "install.cmd", "uninstall.ps1", "uninstall.cmd",
+                    "check_update.ps1", "check_update.cmd"))
+{
+  $sourceScript = Join-Path $script:Root "tools/$name"
+  Assert-Condition (Test-Path -LiteralPath $sourceScript) "missing installer script $name"
+  Copy-Item -LiteralPath $sourceScript -Destination (Join-Path $stageDir $name) -Force
+}
+
 # ------------------------------------------------------------------ metadata
 
 $gxxVersion = (& (Join-Path $script:MinGwBin "g++.exe") --version | Select-Object -First 1)
@@ -468,6 +477,23 @@ VisiPilot $Version portable package
 Double-click VisiPilot.exe to start the IDE without a console window. The
 launcher finds bin\visipilot-ide.exe, sets the portable environment and returns
 the IDE exit code; command-line flags such as --self-test are forwarded.
+
+Install for the current user (no administrator required):
+    install.cmd
+    install.cmd -DesktopShortcut -AddToPath
+    powershell -File install.ps1 -InstallDir D:\Apps\VisiPilot
+
+The installer copies to %LOCALAPPDATA%\Programs\VisiPilot by default, creates a
+Start menu shortcut and an Apps & Features uninstall entry. User settings under
+%APPDATA%\VisiPilot are not touched.
+
+Uninstall:
+    uninstall.cmd
+    (or Apps & Features -> VisiPilot)
+
+Check for a newer release:
+    check_update.cmd
+    check_update.cmd --json
 
 Run the IDE with a console (diagnostics / command-line flags):
     visipilot-ide.cmd

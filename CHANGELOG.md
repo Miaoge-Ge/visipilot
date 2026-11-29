@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.7] — 2026-11-29
+
+### Added
+
+- User-level `install.ps1` (no administrator required) with configurable install dir.
+- `install.cmd` double-click wrapper.
+- Start menu shortcut creation.
+- Optional desktop shortcut (`-DesktopShortcut`).
+- Optional per-user PATH entry for `visipilot` (`-AddToPath`).
+- HKCU Apps & Features uninstall entry with DisplayVersion/DisplayIcon.
+- `uninstall.ps1` with self-delete and user-data preservation.
+- `uninstall.cmd` wrapper.
+- `check_update.ps1` / `check_update.cmd` GitHub release check.
+- Package now ships installer, uninstaller, update checker and `docs/install.md`.
+- Installer/uninstaller smoke-tested (shortcut, registry, cleanup).
+- Version 0.2.7 metadata.
+
 ## [0.2.6] — 2026-11-29
 
 ### Added
