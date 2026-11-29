@@ -8,7 +8,7 @@
  * 错误码——架构 §8 要求"检测并返回 InputBlocked，不静默失败"。
  */
 
-#include "platform/win32/win32_input.h"
+#include "platform/win32/input/win32_input.h"
 
 #include <algorithm>
 #include <cstddef>

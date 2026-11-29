@@ -27,7 +27,7 @@
 #endif
 #include <windows.h>
 
-#include "platform/win32/win32_screen.h"
+#include "platform/win32/capture/win32_screen.h"
 
 #include <algorithm>
 #include <cstddef>

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1] — 2026-11-29
+
+[完整中文升级说明](docs/releases/0.3.1.md)
+
+- The global screenshot hotkey freezes the visible desktop before opening the selection overlay. The selection preview and inserted PNG use the same frame, including popup menus. Capture from the IDE menu still hides the IDE first.
+- Blank project templates now quote project names correctly in generated Python, including quotation marks, backslashes and line breaks.
+
 ## [0.3.0] — 2026-11-29
 
 ### Added

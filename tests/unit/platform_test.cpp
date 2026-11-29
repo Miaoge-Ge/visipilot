@@ -51,9 +51,9 @@
 #include "platform/backend.h"
 #include "platform/factory.h"
 #include "platform/fake/fake_backend.h"
-#include "platform/win32/win32_input.h"
-#include "platform/win32/win32_ipc_lock.h"
-#include "platform/win32/win32_screen.h"
+#include "platform/win32/input/win32_input.h"
+#include "platform/win32/ipc/win32_ipc_lock.h"
+#include "platform/win32/capture/win32_screen.h"
 
 namespace
 {

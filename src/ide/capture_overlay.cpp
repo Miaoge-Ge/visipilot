@@ -12,7 +12,6 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QScreen>
-#include <QTimer>
 
 #ifdef Q_OS_WIN
 #ifndef WIN32_LEAN_AND_MEAN
@@ -30,7 +29,6 @@ namespace
 {
 
 constexpr int kMinimumSelection = 4;
-constexpr int kCaptureDelayMs = 150;
 
 const QColor kMaskColor(8, 12, 18, 122);
 const QColor kBorderColor(76, 194, 255);
@@ -59,7 +57,7 @@ CaptureOverlay::CaptureOverlay(QWidget* parent) : QWidget(parent)
   setObjectName(QStringLiteral("captureOverlay"));
   setWindowFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool |
                  Qt::NoDropShadowWindowHint);
-  setAttribute(Qt::WA_TranslucentBackground);
+  setAttribute(Qt::WA_OpaquePaintEvent);
   setAttribute(Qt::WA_DeleteOnClose, false);
   setMouseTracking(true);
   setCursor(Qt::CrossCursor);
@@ -80,10 +78,7 @@ void CaptureOverlay::beginCapture()
   anchor_ = QPoint();
   dragging_ = false;
   finished_ = false;
-  hasInjectedGrabs_ = false;
-  injectedGrabs_.clear();
-
-  desktopRect_ = virtualDesktopRect();
+  setScreenGrabs(grabScreens());
   if (desktopRect_.isEmpty())
   {
     fail(localized(Text::OverlayNoScreens));
@@ -154,15 +149,7 @@ bool CaptureOverlay::confirmSelection()
   }
   hide();
 
-  if (hasInjectedGrabs_)
-  {
-    completeCapture(injectedGrabs_);
-    return true;
-  }
-
-  // The live desktop must not contain the mask itself: keep the overlay hidden
-  // long enough for the compositor to remove it before QScreen::grabWindow().
-  QTimer::singleShot(kCaptureDelayMs, this, [this] { completeCapture(grabScreens()); });
+  completeCapture(screenGrabs_);
   return true;
 }
 
@@ -182,20 +169,15 @@ void CaptureOverlay::cancel()
   emit canceled();
 }
 
-void CaptureOverlay::setScreenGrabsForTest(const QList<ScreenGrab>& grabs)
+void CaptureOverlay::setScreenGrabs(const QList<ScreenGrab>& grabs)
 {
-  injectedGrabs_ = grabs;
-  hasInjectedGrabs_ = !grabs.isEmpty();
-  if (hasInjectedGrabs_)
+  screenGrabs_ = grabs;
+  QList<QRect> geometries;
+  for (const ScreenGrab& grab : grabs)
   {
-    QList<QRect> geometries;
-    for (const ScreenGrab& grab : grabs)
-    {
-      geometries.append(grab.geometry);
-    }
-    desktopRect_ = unionOfGeometries(geometries);
+    geometries.append(grab.geometry);
   }
-  finished_ = false;
+  desktopRect_ = unionOfGeometries(geometries);
 }
 
 QRect CaptureOverlay::virtualDesktopRect()
@@ -345,14 +327,20 @@ void CaptureOverlay::paintEvent(QPaintEvent* event)
   Q_UNUSED(event);
   QPainter painter(this);
   painter.setRenderHint(QPainter::Antialiasing, true);
+  painter.fillRect(rect(), Qt::black);
+  for (const ScreenGrab& grab : screenGrabs_)
+  {
+    painter.drawImage(grab.geometry.translated(-desktopRect_.topLeft()), grab.image);
+  }
+  // Leave the selected part of the frozen frame unmasked.
+  painter.save();
+  painter.setClipRegion(QRegion(rect()).subtracted(QRegion(localSelection())));
   painter.fillRect(rect(), kMaskColor);
+  painter.restore();
 
   const QRect selected = localSelection();
   if (!selected.isEmpty())
   {
-    painter.setCompositionMode(QPainter::CompositionMode_Clear);
-    painter.fillRect(selected, Qt::transparent);
-    painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
     painter.setPen(QPen(kBorderColor, 2));
     painter.drawRect(selected.adjusted(0, 0, -1, -1));
 

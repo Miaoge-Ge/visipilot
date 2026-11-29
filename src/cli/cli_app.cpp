@@ -36,6 +36,7 @@
 #include <iomanip>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <sstream>
@@ -103,7 +104,8 @@ constexpr double kDefaultWaitTimeout = 5.0;
  */
 bool has_flag(const std::vector<std::string>& arguments, std::string_view flag)
 {
-  return std::any_of(arguments.begin(), arguments.end(), [flag](const std::string& argument)
+  const auto end = std::find(arguments.begin(), arguments.end(), "--");
+  return std::any_of(arguments.begin(), end, [flag](const std::string& argument)
                      { return std::string_view{argument} == flag; });
 }
 
@@ -165,7 +167,8 @@ bool parse_region(std::string_view text, Rect& rect)
   {
     return false;
   }
-  if (w <= 0 || h <= 0)
+  if (w <= 0 || h <= 0 || x > std::numeric_limits<int>::max() - w ||
+      y > std::numeric_limits<int>::max() - h)
   {
     return false;
   }
@@ -233,7 +236,7 @@ Result<std::optional<Rect>> parse_region_option(const std::string& text)
   Rect rect{};
   if (!parse_region(text, rect))
   {
-    return Error{ErrorCode::InvalidArgument, "invalid --region '" + text + "' (expected x,y,w,h)"};
+    return Error{ErrorCode::InvalidArgument, "invalid --region '" + text + "' (expected x,y,w,h with positive dimensions and 32-bit bounds)"};
   }
   return std::optional<Rect>{rect};
 }
@@ -1203,8 +1206,9 @@ struct InitOptions
 
 int command_init(const InitOptions& options, bool json, std::ostream& out, std::ostream& err)
 {
-  Result<void> created =
-      create_project(fs::path(options.directory), options.name, options.project_template);
+  const auto directory = path_from_utf8(options.directory);
+  const auto name = options.name.empty() ? default_project_name(directory) : options.name;
+  Result<void> created = create_project(directory, name, options.project_template);
   if (!created)
   {
     return report_error(created.error(), json, out, err);
@@ -1214,14 +1218,14 @@ int command_init(const InitOptions& options, bool json, std::ostream& out, std::
     Json body = Json::object();
     body["ok"] = true;
     body["directory"] = options.directory;
-    body["name"] = options.name;
+    body["name"] = name;
     body["template"] = options.project_template;
-    body["entry"] = (fs::path(options.directory) / "main.py").string();
+    body["entry"] = path_to_utf8(directory / "main.py");
     out << body.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << '\n';
   }
   else
   {
-    out << "created " << (fs::path(options.directory) / "main.py").string() << '\n';
+    out << "created " << path_to_utf8(directory / "main.py") << '\n';
   }
   return kExitSuccess;
 }
@@ -1229,12 +1233,30 @@ int command_init(const InitOptions& options, bool json, std::ostream& out, std::
 struct ExamplesOptions
 {
   std::string copy_dir;
+  std::string show;
   bool json = false;
 };
 
 int command_examples(const ExamplesOptions& options, bool json, std::ostream& out,
                      std::ostream& err)
 {
+  if (!options.show.empty())
+  {
+    const auto source = example_source(options.show);
+    if (source.empty())
+    {
+      return report_usage_error("unknown example '" + options.show + "'; use 'visipilot examples' to list IDs", json, out, err);
+    }
+    if (json)
+    {
+      out << Json{{"ok", true}, {"id", options.show}, {"source", source}}.dump() << '\n';
+    }
+    else
+    {
+      out << source;
+    }
+    return kExitSuccess;
+  }
   if (options.copy_dir.empty())
   {
     if (json)
@@ -1259,7 +1281,7 @@ int command_examples(const ExamplesOptions& options, bool json, std::ostream& ou
     return kExitSuccess;
   }
 
-  Result<std::vector<fs::path>> written = write_all_examples(fs::path(options.copy_dir));
+  Result<std::vector<fs::path>> written = write_all_examples(path_from_utf8(options.copy_dir));
   if (!written)
   {
     return report_error(written.error(), json, out, err);
@@ -1272,7 +1294,7 @@ int command_examples(const ExamplesOptions& options, bool json, std::ostream& ou
     body["files"] = Json::array();
     for (const fs::path& path : written.value())
     {
-      body["files"].push_back(path.string());
+      body["files"].push_back(path_to_utf8(path));
     }
     out << body.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << '\n';
   }
@@ -1280,7 +1302,7 @@ int command_examples(const ExamplesOptions& options, bool json, std::ostream& ou
   {
     for (const fs::path& path : written.value())
     {
-      out << path.string() << '\n';
+      out << path_to_utf8(path) << '\n';
     }
   }
   return kExitSuccess;
@@ -1288,8 +1310,6 @@ int command_examples(const ExamplesOptions& options, bool json, std::ostream& ou
 
 int command_doctor(bool json, std::ostream& out)
 {
-  const auto path_text = [](const std::filesystem::path& value)
-  { return value.string(); };
   const char* settings_env = std::getenv("VISIPILOT_SETTINGS");
   const std::string settings =
       settings_env != nullptr && *settings_env != '\0' ? settings_env : "settings.json";
@@ -1307,24 +1327,24 @@ int command_doctor(bool json, std::ostream& out)
     body["version"] = std::string{version_string()};
     body["stage"] = std::string{version_stage()};
     body["platform"] = std::string{"windows-"} + arch;
-    body["app_data"] = path_text(app_data_dir());
-    body["logs"] = path_text(log_dir());
-    body["python"] = path_text(python_dir());
+    body["app_data"] = path_to_utf8(app_data_dir());
+    body["logs"] = path_to_utf8(log_dir());
+    body["python"] = path_to_utf8(python_dir());
     body["settings"] = settings;
     body["ocr"] = "not-built";
-    body["plugins"] = (app_data_dir() / "plugins").string();
+    body["plugins"] = path_to_utf8(app_data_dir() / "plugins");
     out << body.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << '\n';
     return kExitSuccess;
   }
 
   out << version_banner() << '\n'
       << "platform: windows-" << arch << '\n'
-      << "app_data: " << path_text(app_data_dir()) << '\n'
-      << "logs: " << path_text(log_dir()) << '\n'
-      << "python: " << path_text(python_dir()) << '\n'
+      << "app_data: " << path_to_utf8(app_data_dir()) << '\n'
+      << "logs: " << path_to_utf8(log_dir()) << '\n'
+      << "python: " << path_to_utf8(python_dir()) << '\n'
       << "settings: " << settings << '\n'
       << "ocr: not built (provider extension seam)\n"
-      << "plugins: " << (app_data_dir() / "plugins").string() << '\n';
+      << "plugins: " << path_to_utf8(app_data_dir() / "plugins") << '\n';
   return kExitSuccess;
 }
 
@@ -1387,15 +1407,15 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
   const bool wants_help = has_flag(arguments, "--help") || has_flag(arguments, "-h");
   if (wants_version && wants_help)
   {
-    err << "visipilot: too many arguments (--version and --help are mutually exclusive)\n";
-    err << "Try 'visipilot --help' for usage.\n";
-    return kExitUsage;
+    return report_usage_error("too many arguments (--version and --help are mutually exclusive)",
+                              json_requested, out, err);
   }
 
   CLI::App app{"VisiPilot visual automation CLI", "visipilot"};
   app.set_help_flag("-h,--help", "Print this help and exit");
   app.set_version_flag("-v,--version", version_banner(), "Print version and exit");
   app.fallthrough(true);
+  app.require_subcommand(0, 1);
 
   bool root_json = false;
   bool timings = false;
@@ -1570,8 +1590,9 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
 
   ExamplesOptions examples_options;
   CLI::App* examples = app.add_subcommand("examples", "List or copy built-in example scripts");
+  auto* show_example = examples->add_option("--show", examples_options.show, "Print the Python source for one example ID");
   examples->add_option("--copy", examples_options.copy_dir,
-                       "Copy all examples into this directory");
+                       "Copy all examples into this directory")->excludes(show_example);
   examples->add_flag("--json", examples_options.json, "Output JSON");
 
   if (arguments.empty())
@@ -1599,10 +1620,9 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
     out << deepest_parsed_subcommand(app)->help();
     return kExitSuccess;
   }
-  catch (const CLI::CallForVersion& error)
+  catch (const CLI::CallForVersion&)
   {
-    out << error.what() << '\n';
-    return kExitSuccess;
+    return command_version(json_requested, out);
   }
   catch (const CLI::ParseError& error)
   {

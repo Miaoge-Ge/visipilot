@@ -9,7 +9,7 @@
 [CmdletBinding()]
 param(
   [string]$Repo = "Miaoge-Ge/visipilot",
-  [switch]$Json
+  [Alias("-json")][switch]$Json
 )
 
 $ErrorActionPreference = "Stop"
@@ -42,7 +42,7 @@ catch
   }
   else
   {
-    Write-Error $message
+    [Console]::Error.WriteLine($message)
   }
   exit 2
 }
@@ -59,6 +59,7 @@ catch
   $available = ($latest -ne $version)
 }
 
+$asset = $release.assets | Where-Object { $_.name -eq "visipilot-$latest-win64.zip" } | Select-Object -First 1
 if ($Json)
 {
   [pscustomobject]@{
@@ -67,7 +68,7 @@ if ($Json)
     latest = $latest
     available = $available
     url = [string]$release.html_url
-    asset = [string]($release.assets | Select-Object -First 1).browser_download_url
+    asset = [string]$asset.browser_download_url
   } | ConvertTo-Json -Compress
   exit 0
 }

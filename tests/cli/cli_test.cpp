@@ -869,3 +869,60 @@ TEST_CASE("cli: run reports a missing script and mcp was removed", "[cli][run]")
     CHECK(result.err.find("unknown argument") != std::string::npos);
   }
 }
+
+TEST_CASE("cli: stable JSON diagnostics and option boundaries", "[cli][robustness]")
+{
+  CHECK(parse_json(run({"--json", "-v"}).out) == parse_json(run({"version", "--json"}).out));
+  const auto conflict = run({"--help", "--version", "--json"});
+  CHECK(conflict.code == 2);
+  CHECK(conflict.err.empty());
+  CHECK(parse_json(conflict.out).at("error").at("code") == "InvalidArgument");
+  const auto positional = run({"--bad-option", "--", "--json"});
+  CHECK(positional.code == 2);
+  CHECK(positional.out.empty());
+  CHECK_FALSE(positional.err.empty());
+  const auto multiple = run({"doctor", "templates", "--json"});
+  CHECK(multiple.code == 2);
+  CHECK_FALSE(parse_json(multiple.out).at("ok").get<bool>());
+}
+
+TEST_CASE("cli: examples source preview and mutually exclusive copy", "[cli][robustness]")
+{
+  const auto text = run({"examples", "--show", "hello"});
+  CHECK(text.code == 0);
+  CHECK(text.out.find("print(") != std::string::npos);
+  const auto body = parse_json(run({"examples", "--show", "hello", "--json"}).out);
+  CHECK(body.at("source") == text.out);
+  CHECK(body.at("id") == "hello");
+  CHECK(run({"examples", "--show", "bad-id"}).code == 2);
+  TempDir temporary{"preview"};
+  CHECK(run({"examples", "--copy", path_to_utf8(temporary.path()), "--show", "hello"}).code == 2);
+  CHECK(fs::is_empty(temporary.path()));
+}
+
+TEST_CASE("cli: Unicode project and example paths round trip", "[cli][robustness]")
+{
+  TempDir temporary{"unicode"};
+  const fs::path directory = temporary.path() / fs::path(u8"项目-🚀");
+  const auto result = run({"init", path_to_utf8(directory) + "/", "--json"});
+  REQUIRE(result.code == 0);
+  const auto body = parse_json(result.out);
+  CHECK(body.at("name") == path_to_utf8(directory.filename()));
+  CHECK(fs::is_regular_file(path_from_utf8(body.at("entry").get<std::string>())));
+  const auto copy = run({"examples", "--copy", path_to_utf8(directory / "examples"), "--json"});
+  REQUIRE(copy.code == 0);
+  for (const auto& file : parse_json(copy.out).at("files").get<std::vector<std::string>>())
+  {
+    CHECK(fs::is_regular_file(path_from_utf8(file)));
+  }
+}
+
+TEST_CASE("cli: region endpoints must fit signed coordinates", "[cli][robustness]")
+{
+  for (const auto* region : {"2147483647,0,1,1", "0,2147483640,1,16"})
+  {
+    const auto result = run({"capture", "--region", region, "--out", "unused.png", "--json"});
+    CHECK(result.code == 2);
+    CHECK(parse_json(result.out).at("error").at("detail").get<std::string>().find("32-bit") != std::string::npos);
+  }
+}

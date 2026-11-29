@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(visipilot VERSION 0.3.0 LANGUAGES CXX)
+project(visipilot VERSION 0.3.1 LANGUAGES CXX)
 
 # Shared warning flags for every first-party target.
 include(cmake/CompilerWarnings.cmake)
@@ -146,6 +146,22 @@ if(VISIPILOT_WITH_IDE)
     message(WARNING "VISIPILOT_WITH_IDE=ON but Qt6 Widgets was not found; set "
                     "CMAKE_PREFIX_PATH to the Qt 6 mingw_64 prefix")
   endif()
+endif()
+
+# Keep Explorer's Details tab in sync with the CLI banner and package manifest.
+if(WIN32)
+  enable_language(RC)
+  function(visipilot_embed_version target description)
+    if(TARGET ${target})
+      set(resource "${CMAKE_CURRENT_BINARY_DIR}/generated/${target}-version.rc")
+      configure_file(cmake/windows-version.rc.in "${resource}" @ONLY)
+      add_library(${target}_version OBJECT "${resource}")
+      target_sources(${target} PRIVATE $<TARGET_OBJECTS:${target}_version>)
+    endif()
+  endfunction()
+  visipilot_embed_version(visipilot_launcher "VisiPilot Launcher")
+  visipilot_embed_version(visipilot_cli "VisiPilot Command Line")
+  visipilot_embed_version(visipilot_ide "VisiPilot Script Editor")
 endif()
 
 if(VISIPILOT_BUILD_TESTS)

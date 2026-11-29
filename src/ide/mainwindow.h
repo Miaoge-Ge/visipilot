@@ -139,7 +139,12 @@ private:
   void restoreAfterRun();
   void insertImage();
   void showAppWindows();
-  void startCapture();
+  enum class CaptureSource
+  {
+    Hotkey,
+    Menu,
+  };
+  void startCapture(CaptureSource source);
   void restoreAfterCapture();
   void handleCaptured(const QImage& image, const QString& filePath);
   void handleCaptureCanceled();
@@ -217,6 +222,7 @@ private:
   FileBrowserDock* fileBrowserDock_ = nullptr;
   ScriptRunner* runner_ = nullptr;
   HotkeyManager* hotkeys_ = nullptr;
+  CaptureSource captureSource_ = CaptureSource::Menu;
   CaptureOverlay* overlay_ = nullptr;
 
   QStringList recentFiles_;

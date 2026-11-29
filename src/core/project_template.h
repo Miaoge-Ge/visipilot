@@ -25,6 +25,9 @@ struct ProjectTemplate
   std::string description;
 };
 
+/// Resolve the default UTF-8 display name, including relative and trailing-slash paths.
+[[nodiscard]] std::string default_project_name(const std::filesystem::path& directory);
+
 /// 内置模板（稳定顺序，CLI/IDE 直接展示）。
 [[nodiscard]] const std::vector<ProjectTemplate>& project_templates();
 

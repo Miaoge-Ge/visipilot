@@ -258,8 +258,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
   startup.cb = sizeof(startup);
   PROCESS_INFORMATION process{};
   const DWORD creationFlags = CREATE_NO_WINDOW;
+  // Use the caller's working directory for relative script and output paths.
+  // The executable and its runtime lookup paths are already absolute.
   if (CreateProcessW(layout.ide.c_str(), commandLine.data(), nullptr, nullptr, FALSE, creationFlags,
-                     nullptr, root.c_str(), &startup, &process) == FALSE)
+                     nullptr, nullptr, &startup, &process) == FALSE)
   {
     const DWORD error = GetLastError();
     showStartupError(layout.ide, error);

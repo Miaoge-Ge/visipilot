@@ -49,7 +49,7 @@
 #include "core/result.h"
 #include "visipilot/core/version.h"
 #include "platform/fake/fake_backend.h"
-#include "platform/win32/win32_screen.h"
+#include "platform/win32/capture/win32_screen.h"
 
 namespace visipilot
 {

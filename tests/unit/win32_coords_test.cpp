@@ -24,7 +24,7 @@
 #include "core/geometry.h"
 #include "core/result.h"
 #include "platform/backend.h"
-#include "platform/win32/win32_screen.h"
+#include "platform/win32/capture/win32_screen.h"
 
 namespace Catch
 {

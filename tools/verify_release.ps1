@@ -4,12 +4,12 @@
   Verify a packaged VisiPilot release end to end.
 
 .EXAMPLE
-  tools/verify_release.ps1 -Version 0.3.0
-  tools/verify_release.ps1 -Zip dist/visipilot-0.3.0-win64.zip
+  tools/verify_release.ps1 -Version 0.3.1
+  tools/verify_release.ps1 -Zip dist/0.3.1/visipilot-0.3.1-win64.zip
 #>
 [CmdletBinding()]
 param(
-  [string]$Version = "0.3.0",
+  [string]$Version = "",
   [string]$Zip = "",
   [switch]$KeepTemp
 )
@@ -18,7 +18,11 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 if ([string]::IsNullOrWhiteSpace($Zip))
 {
-  $Zip = Join-Path $root "dist\visipilot-$Version-win64.zip"
+  if (-not $Version) { $Version = '0.3.1' }
+  $filename = "visipilot-$Version-win64.zip"
+  $Zip = @( (Join-Path $root "dist/$Version/$filename"), (Join-Path $root "dist/$filename"),
+            (Join-Path $root $filename) ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+  if (-not $Zip) { throw "Cannot find $filename. Provide -Zip to verify another location." }
 }
 $Zip = [System.IO.Path]::GetFullPath($Zip)
 $checks = [System.Collections.Generic.List[object]]::new()
@@ -62,12 +66,19 @@ else
   Check "sha256" $true $hash
 }
 
+if (-not $Version) { $Version = [string]$manifest.version }
+Check "manifest version" ($manifest.version -eq $Version -and $Version -match '^\d+\.\d+\.\d+$')
+$checksum = Get-Content -LiteralPath "$Zip.sha256" -Raw -ErrorAction SilentlyContinue
+$filename = [IO.Path]::GetFileName($Zip)
+Check "checksum sidecar" ($checksum -and $checksum.Trim() -eq "$hash  $filename")
+if ($checks | Where-Object { -not $_.Ok }) { throw 'Archive integrity check failed before extraction.' }
+
 $temp = Join-Path $env:TEMP ("visipilot-verify-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force -Path $temp | Out-Null
 try
 {
   Expand-Archive -LiteralPath $Zip -DestinationPath $temp -Force
-  $package = Join-Path $temp "visipilot-$Version-win64"
+  $package = Join-Path $temp ([IO.Path]::GetFileNameWithoutExtension($Zip))
   Check "package root" (Test-Path -LiteralPath $package) $package
 
   $required = @(
@@ -93,6 +104,9 @@ try
     "examples\hello.py",
     "examples\README.md"
   )
+  if ([version]$Version -ge [version]'0.3.1') {
+    $required += @('docs/guides/quickstart.md','docs/reference/known-issues.md','docs/maintenance/release-checklist.md',"docs/releases/$Version.md")
+  }
   foreach ($relative in $required)
   {
     Check "contains $relative" (Test-Path -LiteralPath (Join-Path $package $relative))
@@ -102,6 +116,17 @@ try
     Where-Object { $_.Name -match 'tessdata|libtesseract|leptonica' }
   Check "no OCR runtime data" ($forbidden.Count -eq 0)
 
+  if ([version]$Version -ge [version]'0.3.1') {
+    $index = Get-Content -LiteralPath (Join-Path $package 'package-files.json') -Raw | ConvertFrom-Json
+    $actualFiles = @(Get-ChildItem -LiteralPath $package -Recurse -File | Where-Object { $_.FullName -ne (Join-Path $package 'package-files.json') })
+    $expected = @{}
+    foreach ($entry in $index.files) { $expected[$entry.path] = $entry.sha256 }
+    $mismatches = @($actualFiles | Where-Object { $expected[[IO.Path]::GetRelativePath($package, $_.FullName).Replace('\','/')] -ne (Get-FileHash -LiteralPath $_.FullName).Hash })
+    Check 'payload inventory and hashes' ($index.product -eq 'VisiPilot' -and $index.version -eq $Version -and $expected.Count -eq $actualFiles.Count -and $mismatches.Count -eq 0)
+  }
+  if ($checks | Where-Object { -not $_.Ok }) { throw 'Package content check failed before launching binaries.' }
+  $env:QT_QPA_PLATFORM = 'offscreen'
+  $env:PYTHONDONTWRITEBYTECODE = '1'
   $env:PATH = (Join-Path $package "bin") + ";" + $env:PATH
   $versionResult = Run (Join-Path $package "bin\visipilot.exe") @("version")
   Check "engine version" ($versionResult.Code -eq 0 -and $versionResult.Output -match [regex]::Escape($Version)) $versionResult.Output

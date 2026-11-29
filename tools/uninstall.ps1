@@ -18,72 +18,57 @@
 #>
 [CmdletBinding()]
 param(
-  [string]$InstallDir = (Join-Path $env:LOCALAPPDATA "Programs\VisiPilot"),
+  [string]$InstallDir = "",
   [switch]$KeepData,
   [switch]$Quiet
 )
 
 $ErrorActionPreference = "Stop"
+if (-not $InstallDir) {
+  if (Test-Path -LiteralPath (Join-Path $PSScriptRoot '.visipilot-install.json')) { $InstallDir = $PSScriptRoot }
+  else { $InstallDir = Join-Path $env:LOCALAPPDATA 'Programs/VisiPilot' }
+}
 $targetFull = [System.IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
-$scriptPath = $PSCommandPath
-$tempScript = Join-Path $env:TEMP ("visipilot-uninstall-" + [guid]::NewGuid().ToString("N") + ".ps1")
-
-# Re-launch from TEMP so the child can delete the install directory containing
-# this script. The parent stays alive until the child finishes.
-if (-not $env:VISIPILOT_UNINSTALL_CHILD)
-{
-  Copy-Item -LiteralPath $scriptPath -Destination $tempScript -Force
-  $env:VISIPILOT_UNINSTALL_CHILD = "1"
-  try
-  {
-    $childArgs = @(
-      "-NoProfile",
-      "-ExecutionPolicy", "Bypass",
-      "-File", $tempScript,
-      "-InstallDir", $targetFull
-    )
-    if ($KeepData) { $childArgs += "-KeepData" }
-    if ($Quiet) { $childArgs += "-Quiet" }
-    & powershell.exe @childArgs
-    $code = $LASTEXITCODE
+# Only inventory-backed installations can be removed. Standalone legacy packages
+# remain usable and can be upgraded with the new installer first.
+. (Join-Path $PSScriptRoot 'tools/package_files.ps1')
+Assert-InstallRoot $targetFull
+$receiptPath = Resolve-PayloadPath $targetFull '.visipilot-install.json'
+$receipt = Get-Content -LiteralPath $receiptPath -Raw | ConvertFrom-Json
+if ($receipt.product -ne 'VisiPilot' -or $receipt.location -ne $targetFull) { throw 'No matching installation receipt.' }
+$index = Read-PayloadIndex $targetFull
+$files = @($index.files | ForEach-Object {
+  $path = Resolve-PayloadPath $targetFull $_.path
+  if ((Test-Path -LiteralPath $path -PathType Leaf) -and (Get-FileHash -LiteralPath $path).Hash -eq $_.sha256) { $path }
+})
+$dirs = @{}
+foreach ($file in $files) {
+  Remove-Item -LiteralPath $file -Force
+  $parent = Split-Path -Parent $file
+  while ($parent -and $parent -ne $targetFull) { $dirs[$parent] = $true; $parent = Split-Path -Parent $parent }
+}
+Remove-Item -LiteralPath (Join-Path $targetFull 'package-files.json') -Force
+Remove-Item -LiteralPath $receiptPath -Force
+foreach ($dir in ($dirs.Keys | Sort-Object Length -Descending)) {
+  if (-not (Get-ChildItem -LiteralPath $dir -Force | Select-Object -First 1)) { [IO.Directory]::Delete($dir) }
+}
+if (-not (Get-ChildItem -LiteralPath $targetFull -Force | Select-Object -First 1)) { [IO.Directory]::Delete($targetFull) }
+$key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\VisiPilot'
+if ((Get-ItemProperty -LiteralPath $key -Name InstallLocation -ErrorAction SilentlyContinue).InstallLocation -eq $targetFull) {
+  Remove-Item -LiteralPath $key -Force
+}
+$programs = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
+foreach ($directory in @($programs, [Environment]::GetFolderPath('Desktop'))) {
+  $shortcut = Join-Path $directory 'VisiPilot.lnk'
+  if (Test-Path -LiteralPath $shortcut) {
+    $shell = New-Object -ComObject WScript.Shell
+    if ($shell.CreateShortcut($shortcut).TargetPath -eq (Join-Path $targetFull 'VisiPilot.exe')) { Remove-Item -LiteralPath $shortcut -Force }
   }
-  finally
-  {
-    Remove-Item Env:VISIPILOT_UNINSTALL_CHILD -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $tempScript -Force -ErrorAction SilentlyContinue
-  }
-  exit $code
 }
-
-$programs = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
-$startShortcut = Join-Path $programs "VisiPilot.lnk"
-if (Test-Path -LiteralPath $startShortcut)
-{
-  Remove-Item -LiteralPath $startShortcut -Force
-}
-$desktopShortcut = Join-Path ([Environment]::GetFolderPath("Desktop")) "VisiPilot.lnk"
-if (Test-Path -LiteralPath $desktopShortcut)
-{
-  Remove-Item -LiteralPath $desktopShortcut -Force
-}
-
-$uninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\VisiPilot"
-if (Test-Path $uninstallKey)
-{
-  Remove-Item -Path $uninstallKey -Recurse -Force
-}
-
-$bin = Join-Path $targetFull "bin"
-$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-if ($userPath)
-{
-  $parts = @($userPath -split ';' | Where-Object { $_ -and $_.Trim() -ne '' -and $_ -ne $bin })
-  [Environment]::SetEnvironmentVariable("Path", ($parts -join ';'), "User")
-}
-
-if (Test-Path -LiteralPath $targetFull)
-{
-  Remove-Item -LiteralPath $targetFull -Recurse -Force
+$bin = Join-Path $targetFull 'bin'
+$userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+if ($receipt.ownsPath -and $userPath -and ($userPath -split ';') -contains $bin) {
+  [Environment]::SetEnvironmentVariable('Path', ((($userPath -split ';') | Where-Object { $_ -ne $bin }) -join ';'), 'User')
 }
 if (-not $Quiet)
 {

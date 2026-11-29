@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 env:
-  VISIPILOT_VERSION_STAGE: "0.2"
+  VISIPILOT_VERSION_STAGE: "0.3"
 
 jobs:
   build-test:
@@ -49,18 +49,30 @@ jobs:
             mingw-w64-ucrt-x86_64-python-pip
 
       - name: Configure
-        run: >-
-          cmake --preset mingw-ninja-release
-          -DCMAKE_C_COMPILER=gcc
-          -DCMAKE_CXX_COMPILER=g++
-          -DCMAKE_MAKE_PROGRAM=ninja
-          -DCMAKE_PREFIX_PATH=C:/msys64/ucrt64
-          -DVISIPILOT_OPENCV_ROOT=C:/msys64/ucrt64/lib/cmake/opencv4
-          "-DVISIPILOT_VERSION_STAGE=0.2"
-          -DVISIPILOT_BUILD_BENCH=ON
+        run: |
+          prefix="$(cygpath -am "$MINGW_PREFIX")"
+          "$prefix/bin/python.exe" -c 'import sys; print(sys.executable, sys.version)'
+          cmake --preset mingw-ninja-release \
+            "-DCMAKE_C_COMPILER=$prefix/bin/gcc.exe" \
+            "-DCMAKE_CXX_COMPILER=$prefix/bin/g++.exe" \
+            "-DCMAKE_MAKE_PROGRAM=$prefix/bin/ninja.exe" \
+            "-DCMAKE_PREFIX_PATH=$prefix" \
+            "-DPython3_ROOT_DIR=$prefix" \
+            "-DPython3_EXECUTABLE=$prefix/bin/python.exe" \
+            "-DVISIPILOT_VERSION_STAGE=$VISIPILOT_VERSION_STAGE" \
+            -DVISIPILOT_BUILD_BENCH=ON
 
       - name: Build
         run: cmake --build --preset mingw-ninja-release --parallel 4
+
+      - name: Check Python extension and UCRT64 runtime DLLs
+        run: |
+          # python.exe shares its application directory with the UCRT64 runtime DLLs.
+          cd build/mingw-ninja-release/src/py
+          "$MINGW_PREFIX/bin/python.exe" -c 'import visipilot, _visipilot; print(_visipilot.__file__)' || {
+            objdump -p _visipilot.pyd | grep 'DLL Name:'
+            exit 1
+          }
 
       - name: Test
         run: >-
@@ -159,14 +171,22 @@ jobs:
 
       - name: Build, test, package and smoke-test
         shell: pwsh
-        run: ./tools/package.ps1
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP "visipilot-release-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          ./tools/package.ps1 -OutputRoot $output
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $zip = Get-ChildItem -LiteralPath $output -Recurse -Filter *.zip -File | Select-Object -First 1
+          ./tools/verify_release.ps1 -Zip $zip.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "PACKAGE_DIR=$($zip.DirectoryName)" >> $env:GITHUB_ENV
 
       - name: Upload portable zip
         uses: actions/upload-artifact@v4
         with:
-          name: visipilot-0.2.0-win64
+          name: visipilot-portable-win64
           path: |
-            dist/visipilot-0.2.0-win64.zip
-            dist/visipilot-0.2.0-win64.zip.sha256
-            dist/visipilot-0.2.0-win64.SMOKE.txt
+            ${{ env.PACKAGE_DIR }}/*.zip
+            ${{ env.PACKAGE_DIR }}/*.zip.sha256
+            ${{ env.PACKAGE_DIR }}/*.SMOKE.txt
+            ${{ env.PACKAGE_DIR }}/*.json
           if-no-files-found: error

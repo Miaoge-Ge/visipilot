@@ -34,9 +34,9 @@
 #include "core/errors.h"
 #include "core/result.h"
 #include "platform/backend.h"
-#include "platform/win32/key_combo.h"
-#include "platform/win32/vk_table.h"
-#include "platform/win32/win32_input.h"
+#include "platform/win32/input/key_combo.h"
+#include "platform/win32/input/vk_table.h"
+#include "platform/win32/input/win32_input.h"
 
 namespace
 {

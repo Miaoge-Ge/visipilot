@@ -1,10 +1,16 @@
-# VisiPilot
+# VisiPilot 0.3.1
 
 **Windows 原生视觉自动化 IDE —— C++20 + Qt 6，无需 JVM。**
 
-[English](README.md) · [文档](docs/README.md) · [快速开始](docs/quickstart.md) · [脚本语法](docs/scripting.md) · [示例](examples/README.md) · [安装](docs/install.md) · [迁移](docs/migration.md) · [兼容性](docs/compatibility.md) · [已知问题](docs/known-issues.md) · [安全](SECURITY.md) · [许可证](LICENSE)
+[English](README.md) · [文档](docs/README.md) · [快速开始](docs/guides/quickstart.md) · [脚本语法](docs/guides/scripting.md) · [示例](examples/README.md) · [安装](docs/guides/install.md) · [迁移](docs/guides/migration.md) · [兼容性](docs/reference/compatibility.md) · [已知问题](docs/reference/known-issues.md) · [安全](SECURITY.md) · [许可证](LICENSE)
 
 VisiPilot 把截屏、模板匹配、鼠标键盘自动化、全局热键和脚本编辑器整合为一个原生 Windows 应用。脚本就是普通 Python 3，直接使用你机器上的解释器运行。
+
+## 截图并插入
+
+先在 IDE 中打开脚本，把光标放在插图位置，再切到桌面或目标应用。展开右键菜单，按默认全局快捷键 `Alt+Shift+2`，拖过需要的菜单项并松开鼠标。0.3.1 在框选窗口打开前固定画面，预览和插入的 PNG 使用同一帧。按 `Esc` 可取消。通过 **工具 → 截图并插入** 启动时，IDE 会先隐藏。
+
+从 0.3.0（含截图修复便携包）升级时，先保存脚本并退出旧 IDE，释放全局快捷键。将 0.3.1 解压到新目录后运行 `VisiPilot.exe`。用户级安装与回退步骤见[升级指南](docs/guides/migration.md)。[版本说明](docs/releases/0.3.1.md)
 
 ## 功能
 
@@ -88,6 +94,20 @@ type("hello")
 ```
 
 旧的 `MoveMouseDelay` / `ClickDelay`（秒）仍可读取；存在毫秒字段时优先使用。IDE 中对应 **偏好设置 → 鼠标/键盘**。
+
+## 仓库地图
+
+| 位置 | 内容 |
+|---|---|
+| `src/core/`、`src/platform/` | 匹配、图像和设置；Win32 `capture/`、`input/` 和 `ipc/` 后端 |
+| `src/ide/`、`src/launcher/` | Qt 编辑器、截图框选、脚本运行器和 Windows 启动器 |
+| `src/cli/`、`src/py/`、`src/bench/` | 命令行、Python 绑定和性能基准 |
+| `examples/`、`tests/` | 可运行脚本与回归测试，`tests/cli/` 集中收录命令行用例 |
+| `docs/` | 使用指南、兼容性与故障参考、发布清单和版本说明 |
+| `cmake/`、`tools/`、`.github/workflows/` | 构建配置、依赖/打包/校验工具、持续集成 |
+| `third_party/`、`build/`、`dist/0.3.1/` | 本地依赖、构建输出和按版本存放的发布产物 |
+
+[文档导航](docs/README.md) · [贡献指南](CONTRIBUTING.md)
 
 ## 包结构
 

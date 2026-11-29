@@ -13,7 +13,7 @@
  *   后一行——这种 bug 用测试发现太晚，直接让编译失败。
  */
 
-#include "platform/win32/vk_table.h"
+#include "platform/win32/input/vk_table.h"
 
 #include <cstddef>
 #include <optional>

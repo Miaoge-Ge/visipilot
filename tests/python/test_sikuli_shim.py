@@ -18,6 +18,7 @@ except ImportError:  # pragma: no cover - manual invocation without PYTHONPATH
     if _candidate not in sys.path:
         sys.path.insert(0, _candidate)
 
+_previous_exports = sorted(visipilot.__all__)
 import sikuli  # noqa: E402
 from sikuli import *  # noqa: E402,F401,F403
 
@@ -61,7 +62,12 @@ def check_all_names_exist() -> None:
     assert not missing, missing
 
 
+def check_visipilot_surface_preserved() -> None:
+    assert sorted(visipilot.__all__) == _previous_exports
+
+
 def main() -> int:
+    check("visipilot_surface_preserved", check_visipilot_surface_preserved)
     check("type_alias", check_type_alias)
     check("shared_surface", check_shared_surface)
     check("version", check_version)

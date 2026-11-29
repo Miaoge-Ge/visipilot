@@ -54,8 +54,7 @@ public:
   void setSelection(const QRect& selection);
 
   // Accepts the current selection. Returns false when it is smaller than 4x4.
-  // With an injected test grab the captured() signal is emitted synchronously;
-  // otherwise the overlay hides, waits for the compositor, then grabs.
+  // Crops the same frozen screen images that the selection surface displays.
   bool confirmSelection();
   void cancel();
 
@@ -65,9 +64,8 @@ public:
   static QString saveScreenshot(const QImage& image, const QString& directory,
                                 QString* errorMessage = nullptr);
 
-  // Test hook: replaces QScreen::grabWindow() with synthetic screens and uses
-  // their union as the covered desktop.
-  void setScreenGrabsForTest(const QList<ScreenGrab>& grabs);
+  // Install the frames used for both preview and cropping.
+  void setScreenGrabs(const QList<ScreenGrab>& grabs);
 
 signals:
   void captured(const QImage& image, const QString& filePath);
@@ -92,8 +90,7 @@ private:
   QRect selection_;
   QPoint anchor_;
   QString outputDirectory_;
-  QList<ScreenGrab> injectedGrabs_;
-  bool hasInjectedGrabs_ = false;
+  QList<ScreenGrab> screenGrabs_;
   bool dragging_ = false;
   bool grabbing_ = false;
   bool finished_ = false;

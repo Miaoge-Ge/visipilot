@@ -62,8 +62,7 @@ std::string main_script(const std::string& name, std::string_view template_id)
     return "capture(\"screenshot.png\")\n"
            "print(\"saved screenshot.png\")\n";
   }
-  return "# " + name + "\n"
-         "print(\"Hello from " + name + "\")\n"
+  return "print(" + Json("Hello from " + name).dump() + ")\n"
          "\n"
          "# Replace with your own images:\n"
          "# click(\"button.png\")\n";
@@ -86,6 +85,22 @@ std::string readme(const std::string& name, std::string_view template_id)
 
 } // namespace
 
+std::string default_project_name(const std::filesystem::path& directory)
+{
+  std::error_code error;
+  auto path = std::filesystem::absolute(directory, error).lexically_normal();
+  if (error)
+  {
+    path = directory.lexically_normal();
+  }
+  if (!path.has_filename())
+  {
+    path = path.parent_path();
+  }
+  const auto bytes = path.filename().u8string();
+  return std::string(bytes.begin(), bytes.end());
+}
+
 const std::vector<ProjectTemplate>& project_templates()
 {
   return kTemplates;
@@ -101,7 +116,7 @@ Result<void> create_project(const std::filesystem::path& directory, std::string_
   if (find_template(template_id) == nullptr)
   {
     return Error{ErrorCode::InvalidArgument,
-                 "unknown template '" + std::string{template_id} + "'"};
+                 "unknown template '" + std::string{template_id} + "'; use 'visipilot templates' to list IDs"};
   }
 
   std::error_code error;
@@ -133,7 +148,7 @@ Result<void> create_project(const std::filesystem::path& directory, std::string_
   std::string project_name{name};
   if (project_name.empty())
   {
-    project_name = directory.filename().string();
+    project_name = default_project_name(directory);
   }
 
   Json manifest;

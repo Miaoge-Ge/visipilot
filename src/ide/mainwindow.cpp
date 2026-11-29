@@ -19,6 +19,7 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QInputDialog>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QShortcut>
@@ -105,11 +106,11 @@ QString projectMainScript(const QString& name, const QString& id)
     return QStringLiteral("capture(\"screenshot.png\")\n"
                           "print(\"saved screenshot.png\")\n");
   }
-  return QStringLiteral("# %1\n"
-                        "print(\"Hello from %1\")\n"
-                        "\n"
-                        "# click(\"button.png\")\n")
-      .arg(name);
+  // QJsonDocument serializes an array at the root; use its quoted string element.
+  const QByteArray greeting = QJsonDocument(QJsonArray{QStringLiteral("Hello from ") + name})
+                                  .toJson(QJsonDocument::Compact);
+  return QStringLiteral("print(%1)\n\n# click(\"button.png\")\n")
+      .arg(QString::fromUtf8(greeting.mid(1, greeting.size() - 2)));
 }
 
 bool writeProjectFile(const QString& path, const QByteArray& data, QString* error)
@@ -495,7 +496,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
           });
 
   hotkeys_ = new HotkeyManager(this);
-  connect(hotkeys_, &HotkeyManager::screenshotRequested, this, &MainWindow::startCapture);
+  connect(hotkeys_, &HotkeyManager::screenshotRequested, this,
+          [this] { startCapture(CaptureSource::Hotkey); });
   connect(hotkeys_, &HotkeyManager::stopRequested, this,
           [this]
           {
@@ -670,7 +672,8 @@ void MainWindow::createActions()
 
   actionCapture_ = new QAction(this);
   actionCapture_->setObjectName(QStringLiteral("actionCapture"));
-  connect(actionCapture_, &QAction::triggered, this, &MainWindow::startCapture);
+  connect(actionCapture_, &QAction::triggered, this,
+          [this] { startCapture(CaptureSource::Menu); });
 
   actionAppWindows_ = new QAction(this);
   connect(actionAppWindows_, &QAction::triggered, this, &MainWindow::showAppWindows);
@@ -1577,20 +1580,14 @@ void MainWindow::showAppWindows()
   dialog.exec();
 }
 
-void MainWindow::startCapture()
+void MainWindow::startCapture(CaptureSource source)
 {
   if (overlay_ != nullptr)
   {
     return;
   }
 
-  statusBar()->showMessage(localized(Text::StatusCaptureStarted), 6000);
-
-  // Keep the IDE (menus, docks, editor) out of the screenshot. The overlay is
-  // a parentless top-level Qt::Tool window, so hiding the main window cannot
-  // hide the selection surface itself.
-  hide();
-
+  captureSource_ = source;
   auto* overlay = new CaptureOverlay(nullptr);
   overlay_ = overlay;
   connect(overlay, &CaptureOverlay::captured, this, &MainWindow::handleCaptured);
@@ -1598,7 +1595,18 @@ void MainWindow::startCapture()
   connect(overlay, &CaptureOverlay::captureFailed, this, &MainWindow::handleCaptureFailed);
   overlay->setOutputDirectory(captureDirectory());
 
-  overlay->beginCapture();
+  if (source == CaptureSource::Hotkey)
+  {
+    // Freeze the desktop before changing visibility or focus: either can
+    // dismiss another application's popup menu.
+    overlay->beginCapture();
+    return;
+  }
+
+  statusBar()->showMessage(localized(Text::StatusCaptureStarted), 6000);
+  hide();
+  // Let the compositor remove the IDE when capture was requested from its menu.
+  QTimer::singleShot(150, overlay, &CaptureOverlay::beginCapture);
 }
 
 void MainWindow::restoreAfterCapture()
@@ -1652,14 +1660,20 @@ void MainWindow::handleCaptured(const QImage& image, const QString& filePath)
 
 void MainWindow::handleCaptureCanceled()
 {
-  restoreAfterCapture();
+  if (captureSource_ == CaptureSource::Menu)
+  {
+    restoreAfterCapture();
+  }
   statusBar()->showMessage(localized(Text::ScreenshotCanceled), 4000);
   finishCapture();
 }
 
 void MainWindow::handleCaptureFailed(const QString& reason)
 {
-  restoreAfterCapture();
+  if (captureSource_ == CaptureSource::Menu)
+  {
+    restoreAfterCapture();
+  }
   statusBar()->showMessage(localized(Text::ScreenshotFailed).arg(reason), 8000);
   if (console_ != nullptr)
   {

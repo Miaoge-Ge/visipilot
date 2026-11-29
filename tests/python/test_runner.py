@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from pathlib import Path
 import tempfile
 
 
@@ -235,7 +236,67 @@ def check_script_arguments() -> None:
         assert completed.stdout.splitlines()[-1] == "['one', 'two']", completed.stdout
 
 
+def check_project_and_assets() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        bundle = Path(directory, "example.sikuli")
+        bundle.mkdir()
+        (bundle / "asset.txt").write_text("found", encoding="utf-8")
+        (bundle / "example.py").write_text('print(open("asset.txt").read())', encoding="utf-8")
+        result = _run(["-m", "visipilot.runner", str(bundle)], directory)
+        assert result.returncode == 0 and "found" in result.stdout, result
+        (bundle / "example.py").unlink()
+        result = _run(["-m", "visipilot.runner", str(bundle)], directory)
+        assert result.returncode == 2 and "example.py" in result.stderr, result
+
+
+def check_embedded_state() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        script = Path(directory, "project", "main.py")
+        script.parent.mkdir()
+        script.write_text('import sys, os\nassert sys.path[0] == os.getcwd()\nsys.path.clear()\nos.chdir("..")\nraise SystemExit(9)', encoding="utf-8")
+        probe = ('from visipilot.runner import run\nimport os, sys\n'
+                 'before = os.getcwd(), list(sys.path), list(sys.argv)\n'
+                 'assert run("project/main.py") == 9\n'
+                 'assert (os.getcwd(), sys.path, sys.argv) == before')
+        result = _run(["-c", probe], directory)
+        assert result.returncode == 0, result
+
+
+def check_log_path_and_script_collision() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        script = Path(directory, "project", "main.py")
+        script.parent.mkdir()
+        source = ('import os, visipilot\nfrom pathlib import Path\n'
+                  'visipilot.capture = lambda path: Path(path).touch()\n'
+                  'raise RuntimeError("test")\n')
+        script.write_text(source, encoding="utf-8")
+        result = _run(["-m", "visipilot.runner", "--log-file", str(script), str(script)], directory)
+        assert result.returncode == 2 and "input script" in result.stderr, result
+        assert script.read_text(encoding="utf-8") == source
+        result = _run(["-m", "visipilot.runner", "--log-file", "logs/run.log", str(script)], directory)
+        assert result.returncode == 1, result
+        log = Path(directory, "logs", "run.log").read_text(encoding="utf-8")
+        assert f"cwd {script.parent}" in log and "exit 1" in log, log
+        assert Path(directory, "logs", "run-failure.png").is_file(), log
+
+
+def check_exit_diagnostics() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        script = Path(directory, "main.py")
+        for source, code, text in [("raise KeyboardInterrupt", 130, "interrupted"),
+                                   ('raise SystemExit("config missing")', 1, "config missing")]:
+            script.write_text(source, encoding="utf-8")
+            result = _run(["-m", "visipilot.runner", "--log-file", "run.log", str(script)], directory)
+            assert result.returncode == code and text in result.stderr, result
+            log = Path(directory, "run.log").read_text(encoding="utf-8")
+            assert text in log and f"exit {code}" in log, log
+
+
 def main() -> int:
+    check("project_and_assets", check_project_and_assets)
+    check("embedded_state", check_embedded_state)
+    check("log_and_script_collision", check_log_path_and_script_collision)
+    check("exit_diagnostics", check_exit_diagnostics)
     check("success", check_success)
     check("failure", check_failure)
     check("sys_exit", check_sys_exit)

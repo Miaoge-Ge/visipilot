@@ -1,7 +1,7 @@
 #requires -version 7.0
 <#
 .SYNOPSIS
-    Build and package the portable VisiPilot 0.3.0 Windows x64 release.
+    Build and package the portable VisiPilot Windows x64 release.
 
 .DESCRIPTION
     Reproducible release pipeline for docs/03-architecture.md §10:
@@ -40,6 +40,7 @@
 param(
   [string]$Version = "",
   [string]$Stage = "0.3",
+  [string]$OutputRoot = "",
   [switch]$SkipBuild,
   [switch]$SkipTests,
   [switch]$SkipIde,
@@ -153,13 +154,15 @@ function Invoke-Captured
   }
 
   $process = [System.Diagnostics.Process]::Start($startInfo)
+  $outputTask = $process.StandardOutput.ReadToEndAsync()
+  $errorTask = $process.StandardError.ReadToEndAsync()
   if (-not $process.WaitForExit($TimeoutSeconds * 1000))
   {
     try { $process.Kill($true) } catch { }
     throw "timeout after ${TimeoutSeconds}s: $FilePath $($ArgumentList -join ' ')"
   }
-  $stdout = $process.StandardOutput.ReadToEnd()
-  $stderr = $process.StandardError.ReadToEnd()
+  $stdout = $outputTask.GetAwaiter().GetResult()
+  $stderr = $errorTask.GetAwaiter().GetResult()
   $process.WaitForExit()
   return [pscustomobject]@{
     ExitCode = $process.ExitCode
@@ -181,40 +184,6 @@ function Assert-Condition
   }
 }
 
-function Remove-StageSafe
-{
-  param([Parameter(Mandatory)][string]$Path)
-  $full = [System.IO.Path]::GetFullPath($Path)
-  $rootPrefix = [System.IO.Path]::GetFullPath($script:Root).TrimEnd('\') + '\'
-  if (-not $full.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase))
-  {
-    throw "refusing to delete a path outside the workspace: $full"
-  }
-  if (Test-Path -LiteralPath $full)
-  {
-    Remove-Item -LiteralPath $full -Recurse -Force
-  }
-}
-
-# Step 19 is preferred; Step 18 remains the documented fallback. Re-resolve at
-# copy time because the IDE build directory may be rebuilt by another job while
-# this pipeline is running.
-function Resolve-IdeSource
-{
-  foreach ($candidate in @(
-      (Join-Path $script:BuildDir "src/ide/visipilot-ide.exe"),
-      (Join-Path $script:Root "build/step21/src/ide/visipilot-ide.exe"),
-      (Join-Path $script:Root "build/step19/src/ide/visipilot-ide.exe")
-    ))
-  {
-    if (Test-Path -LiteralPath $candidate)
-    {
-      return $candidate
-    }
-  }
-  return $null
-}
-
 # ------------------------------------------------------------------ preflight
 
 Write-PackageLog "VisiPilot portable package; workspace $script:Root"
@@ -233,6 +202,13 @@ Assert-Condition ($Version -eq $projectVersion) `
 Assert-Condition (-not [string]::IsNullOrWhiteSpace($Stage)) "Stage must not be empty"
 
 $packageName = "visipilot-$Version-win64"
+if ($OutputRoot) { $script:DistDir = [IO.Path]::GetFullPath($OutputRoot) }
+$releaseDir = Join-Path $script:DistDir $Version
+if (Test-Path -LiteralPath $releaseDir) {
+  throw "Release directory already exists: $releaseDir. Choose another -OutputRoot to keep both builds."
+}
+$script:DistDir = Join-Path $script:DistDir ('.staging-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $script:DistDir -Force | Out-Null
 $stageDir = Join-Path $script:DistDir $packageName
 $zipPath = Join-Path $script:DistDir "$packageName.zip"
 $binDir = Join-Path $stageDir "bin"
@@ -256,11 +232,6 @@ $ideSource = $null
 $launcherSource = Join-Path $script:BuildDir "src/launcher/VisiPilot.exe"
 if (-not $SkipIde)
 {
-  $ideSource = Resolve-IdeSource
-  Assert-Condition ($null -ne $ideSource) `
-    "no IDE binary in $script:BuildDir; build the release tree or pass -SkipIde"
-  Assert-Condition (Test-Path -LiteralPath $launcherSource) `
-    "no launcher at $launcherSource; build target visipilot_launcher or pass -SkipIde"
   Assert-Condition (Test-Path (Join-Path $script:QtBin "windeployqt.exe")) `
     "windeployqt not found at $script:QtBin"
   Assert-Condition (Test-Path (Join-Path $script:QtMingwBin "libstdc++-6.dll")) `
@@ -304,14 +275,6 @@ if (-not $SkipTests)
 
 # --------------------------------------------------------------------- stage
 
-if (Test-Path -LiteralPath $stageDir)
-{
-  Remove-StageSafe -Path $stageDir
-}
-if (Test-Path -LiteralPath $zipPath)
-{
-  Remove-StageSafe -Path $zipPath
-}
 foreach ($directory in @($stageDir, $binDir, $pythonDir, $licensesDir))
 {
   New-Item -ItemType Directory -Force -Path $directory | Out-Null
@@ -334,8 +297,8 @@ if (Test-Path -LiteralPath $strip)
 # Python: flat package layout (<dir>/_visipilot.pyd + visipilot/ + sikuli.py); never
 # ship __pycache__ or the build tree.
 Copy-Item -LiteralPath (Join-Path $pythonBuild "_visipilot.pyd") -Destination $pythonDir
-Copy-Item -LiteralPath (Join-Path $pythonBuild "sikuli.py") -Destination $pythonDir
-Copy-Item -LiteralPath (Join-Path $pythonBuild "visipilot") -Destination $pythonDir -Recurse
+Copy-Item -LiteralPath (Join-Path $script:Root "src/py/sikuli.py") -Destination $pythonDir
+Copy-Item -LiteralPath (Join-Path $script:Root "src/py/visipilot") -Destination $pythonDir -Recurse
 if (Test-Path -LiteralPath $strip)
 {
   Invoke-Native -FilePath $strip -Label "strip Python extension" -ArgumentList @(
@@ -365,9 +328,7 @@ foreach ($rootDoc in @("SECURITY.md", "CONTRIBUTING.md"))
 # Optional documentation tree (removed in the VisiPilot rebrand).
 if (Test-Path -LiteralPath (Join-Path $script:Root "docs"))
 {
-  New-Item -ItemType Directory -Force -Path $docsDir | Out-Null
-  Get-ChildItem -LiteralPath (Join-Path $script:Root "docs") -Filter "*.md" |
-    ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $docsDir }
+  Copy-Item -LiteralPath (Join-Path $script:Root 'docs') -Destination $stageDir -Recurse
 }
 
 if (Test-Path -LiteralPath (Join-Path $script:Root "examples"))
@@ -396,8 +357,8 @@ foreach ($license in $licenseFiles)
 
 if (-not $SkipIde)
 {
-  $ideSource = Resolve-IdeSource
-  Assert-Condition ($null -ne $ideSource) `
+  $ideSource = Join-Path $script:BuildDir "src/ide/visipilot-ide.exe"
+  Assert-Condition (Test-Path -LiteralPath $ideSource) `
     "the IDE disappeared while packaging; rebuild it or pass -SkipIde"
   Write-PackageLog "IDE source: $ideSource"
   Copy-Item -LiteralPath $ideSource -Destination (Join-Path $binDir "visipilot-ide.exe") -Force
@@ -444,6 +405,8 @@ if (-not $SkipIde)
 }
 
 # Per-user installer, uninstaller and update checker at the package root.
+New-Item -ItemType Directory -Path (Join-Path $stageDir 'tools') | Out-Null
+Copy-Item -LiteralPath (Join-Path $script:Root 'tools/package_files.ps1') -Destination (Join-Path $stageDir 'tools')
 foreach ($name in @("install.ps1", "install.cmd", "uninstall.ps1", "uninstall.cmd",
                     "check_update.ps1", "check_update.cmd", "verify_release.ps1"))
 {
@@ -577,7 +540,7 @@ Set-Content -LiteralPath (Join-Path $stageDir "visipilot-run.cmd") -Value $runLa
 $badFiles = Get-ChildItem -LiteralPath $stageDir -Recurse -File | Where-Object {
   $_.Extension -in @(".a", ".lib", ".obj", ".o", ".pdb", ".ilk", ".exp", ".ninja") -or
   $_.Name -in @("CMakeCache.txt", "CMakeFiles", "build.ninja", "compile_commands.json") -or
-  $_.FullName -match '\\build\\|\\tests?\\|\\src\\'
+  $_.FullName.Substring($stageDir.Length) -match '\\build\\|\\tests?\\|\\src\\'
 }
 if ($badFiles)
 {
@@ -618,6 +581,12 @@ if (Test-Path $objdump)
   }
 }
 
+# This inventory is also the ownership record used by install/uninstall.
+$payload = @(Get-ChildItem -LiteralPath $stageDir -Recurse -File | Sort-Object FullName | ForEach-Object {
+  [ordered]@{ path = [IO.Path]::GetRelativePath($stageDir, $_.FullName).Replace('\', '/'); sha256 = (Get-FileHash -LiteralPath $_.FullName).Hash }
+})
+[ordered]@{ product = 'VisiPilot'; version = $Version; files = $payload } | ConvertTo-Json -Depth 4 |
+  Set-Content -LiteralPath (Join-Path $stageDir 'package-files.json') -Encoding utf8
 $unpackedBytes = [int64](Get-ChildItem -LiteralPath $stageDir -Recurse -File |
   Measure-Object -Property Length -Sum).Sum
 Write-PackageLog ("staged {0:N0} bytes in {1}" -f $unpackedBytes, $stageDir)
@@ -648,11 +617,7 @@ $smoke = [ordered]@{}
 $verifyDir = $null
 if (-not $NoZip)
 {
-  $verifyDir = Join-Path $script:TmpRoot ("verify-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
-  if (Test-Path -LiteralPath $verifyDir)
-  {
-    Remove-StageSafe -Path $verifyDir
-  }
+  $verifyDir = Join-Path $script:TmpRoot ("verify-" + [guid]::NewGuid().ToString("N"))
   New-Item -ItemType Directory -Force -Path $verifyDir | Out-Null
   Write-PackageLog "extracting to $verifyDir"
   Expand-Archive -LiteralPath $zipPath -DestinationPath $verifyDir -Force
@@ -748,18 +713,20 @@ $summary = [ordered]@{
   version       = $Version
   stage         = $Stage
   built_at      = (Get-Date -Format "o")
-  ide_source    = if ($ideSource) { $ideSource } else { "skipped" }
-  zip           = if ($NoZip) { "not created" } else { $zipPath }
+  ide           = -not $SkipIde
+  zip           = if ($NoZip) { "not created" } else { "$packageName.zip" }
   zip_bytes     = $zipBytes
   unpacked_bytes = $unpackedBytes
   sha256        = $sha256
   files         = (Get-ChildItem -LiteralPath $stageDir -Recurse -File).Count
   smoke         = $smoke
-  log           = $script:LogPath
+  checksum_file = if ($NoZip) { $null } else { "$packageName.zip.sha256" }
 }
 $summaryPath = Join-Path $script:DistDir "$packageName.json"
 Set-Content -LiteralPath $summaryPath -Value ($summary | ConvertTo-Json -Depth 6) -Encoding utf8
 
+[IO.Directory]::Move($script:DistDir, $releaseDir)
+Write-PackageLog "published $releaseDir"
 Write-PackageLog ("DONE zip={0:N0} bytes unpacked={1:N0} bytes files={2}" -f $zipBytes, $unpackedBytes, $summary.files)
 Write-Host ""
 Write-Host "Package summary:" -ForegroundColor Green

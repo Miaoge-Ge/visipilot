@@ -3,7 +3,7 @@
  * @brief 组合键解析的实现：查表、去重、重排序、多主键拒绝。
  */
 
-#include "platform/win32/key_combo.h"
+#include "platform/win32/input/key_combo.h"
 
 #include <algorithm>
 #include <cstddef>

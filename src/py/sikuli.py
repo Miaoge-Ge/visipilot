@@ -10,10 +10,9 @@ from __future__ import annotations
 import visipilot as sikuli
 from _visipilot import type_text
 
-# The shim always presents the compatibility spelling.
-sikuli.configure_api("compat")
-from visipilot import *  # noqa: F401,F403
-
-__all__ = list(getattr(sikuli, "__all__", ()))
-if "type_text" not in __all__:
-    __all__.append("type_text")
+# Build the shim from the preserved aliases, independently of the naming
+# surface chosen by a host application importing visipilot in this process.
+__all__ = sorted(sikuli._COMPAT_NAMES | {"type_text"})
+for _name in sikuli._COMMON:
+    globals()[_name] = getattr(sikuli, _name)
+globals().update(sikuli._COMPAT_VALUES)

@@ -58,7 +58,12 @@ TEST_CASE("project templates: creates a runnable scaffold", "[project]")
 
   const auto second = visipilot::create_project(directory, "Demo", "blank");
   REQUIRE_FALSE(second.has_value());
-  CHECK(second.error().code == visipilot::ErrorCode::InvalidArgument);
+  REQUIRE(second.error().code == visipilot::ErrorCode::InvalidArgument);
+  std::filesystem::remove_all(directory);
+
+  REQUIRE(visipilot::create_project(directory, "Demo \"A\"\\B\nC", "blank").has_value());
+  const auto blank = read_file(directory / "main.py");
+  CHECK(blank.starts_with("print(\"Hello from Demo \\\"A\\\"\\\\B\\nC\")\n"));
   std::filesystem::remove_all(directory);
 }
 

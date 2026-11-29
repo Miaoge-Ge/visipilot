@@ -1,5 +1,9 @@
 # 贡献指南
 
+## 从哪里开始
+
+从[仓库地图](README.zh-CN.md#仓库地图)定位源码和工具。使用教程放在 `docs/guides/`，兼容性和故障资料放在 `docs/reference/`，发布流程和每版说明分别放在 `docs/maintenance/` 和 `docs/releases/`。文档移动后更新[文档索引](docs/README.md)、站内链接和包校验清单，原位置保留跳转指引。
+
 ## 构建
 
 ```powershell
@@ -30,10 +34,10 @@ IDE 无桌面环境使用 `QT_QPA_PLATFORM=offscreen`。
 
 ```powershell
 tools/package.ps1
-tools/verify_release.ps1 -Version 0.3.0
+tools/verify_release.ps1 -Version 0.3.1
 ```
 
-不要手工修改 dist 里的文件；通过 `tools/package.ps1` 生成。
+0.3.1 的便携目录、ZIP、校验值和验证记录位于 `dist/0.3.1/`，由打包脚本生成。发布前请逐项核对[发布清单](docs/maintenance/release-checklist.md)。
 
 ## 提交
 

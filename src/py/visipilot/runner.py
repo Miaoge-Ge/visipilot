@@ -4,6 +4,7 @@ Usage::
 
     python -m visipilot.runner [--log-file PATH] [--verbose|--quiet] script.py [args...]
 
+A ``name.sikuli`` directory runs its ``name.py`` entry.
 The script runs in its own directory (that directory is prepended to
 ``sys.path`` so ``find("button.png")`` and sibling imports resolve), with
 ``sys.argv`` rewritten to the script and its arguments. The public ``visipilot``
@@ -19,7 +20,7 @@ Diagnostics:
   the ``[visipilot] running`` marker (script output is unchanged).
 - On an uncaught exception the traceback is written to the log and, when the
   runtime is initialized, a failure screenshot is saved next to the log.
-- Exceptions exit 1; ``sys.exit(N)`` is passed through; a normal return exits 0.
+- Exceptions exit 1; ``sys.exit(N)`` is passed through; Ctrl+C exits 130; a normal return exits 0.
 """
 
 from __future__ import annotations
@@ -43,7 +44,7 @@ def initial_globals() -> dict[str, object]:
 
 class _RunLog:
     def __init__(self, path: str) -> None:
-        self.path = path
+        self.path = os.path.abspath(path) if path else ""
         self._handle = None
         if not path:
             return
@@ -71,7 +72,7 @@ def _default_log_path() -> str:
     directory = os.environ.get("VISIPILOT_LOG_DIR", "").strip()
     if not directory:
         return ""
-    stamp = _datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    stamp = _datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     return os.path.join(directory, f"runner-{stamp}-{os.getpid()}.log")
 
 
@@ -99,15 +100,27 @@ def run(
 ) -> int:
     """Execute one script file and return the process exit code."""
     script = os.path.abspath(path)
+    if os.path.isdir(script):
+        stem, extension = os.path.splitext(os.path.basename(script))
+        if extension.lower() != ".sikuli":
+            print(f"visipilot.runner: expected a script or .sikuli bundle: {script}", file=sys.stderr)
+            return 2
+        script = os.path.join(script, stem + ".py")
     if not os.path.isfile(script):
-        print(f"visipilot.runner: no such script: {path}", file=sys.stderr)
+        print(f"visipilot.runner: no such script: {script}", file=sys.stderr)
         return 2
 
-    log = _RunLog(log_file or _default_log_path())
+    log_path = log_file or _default_log_path()
+    if log_path and os.path.exists(log_path) and os.path.samefile(log_path, script):
+        print(f"visipilot.runner: log file is the input script: {script}", file=sys.stderr)
+        return 2
+    directory = os.path.dirname(script)
+    saved_cwd = os.getcwd()
+    log = _RunLog(log_path)
     if log.path:
         log.write(f"start {_datetime.datetime.now().isoformat(timespec='seconds')}")
         log.write(f"script {script}")
-        log.write(f"cwd {os.getcwd()}")
+        log.write(f"cwd {directory}")
         log.write(f"argv {argv or []}")
         try:
             import visipilot as runtime
@@ -121,15 +134,15 @@ def run(
     if not quiet:
         print(f"{RUN_PREFIX}{script}", flush=True)
 
-    directory = os.path.dirname(script)
-    if directory and directory not in sys.path:
-        sys.path.insert(0, directory)
+    saved_path = sys.path
+    sys.path = [directory, *(entry for entry in saved_path if entry != directory)]
 
     saved_argv = sys.argv
     sys.argv = [script, *(argv or [])]
     initialized = False
     exit_code = 0
     try:
+        os.chdir(directory)
         import visipilot as runtime
 
         # Scripts assume a ready runtime: click()/find() must not require an
@@ -147,7 +160,12 @@ def run(
             exit_code = code
         else:
             print(code, file=sys.stderr)
+            log.write(str(code))
             exit_code = 1
+    except KeyboardInterrupt:
+        print("visipilot.runner: interrupted", file=sys.stderr)
+        log.write("interrupted")
+        exit_code = 130
     except BaseException:  # noqa: BLE001 - a script may raise anything
         exit_code = 1
         traceback_text = traceback.format_exc()
@@ -161,6 +179,8 @@ def run(
             print(f"[visipilot] failure screenshot {shot}", flush=True)
     finally:
         sys.argv = saved_argv
+        sys.path = saved_path
+        os.chdir(saved_cwd)
         if initialized:
             try:
                 import visipilot as runtime
@@ -187,7 +207,7 @@ def main(argv: list[str] | None = None) -> int:
         if item in ("-h", "--help"):
             print(
                 "usage: python -m visipilot.runner [--log-file PATH] "
-                "[--verbose|--quiet] <script.py> [args...]"
+                "[--verbose|--quiet] <script.py|bundle.sikuli> [args...]"
             )
             return 0
         if item == "--log-file":
@@ -215,7 +235,7 @@ def main(argv: list[str] | None = None) -> int:
     if index >= len(args):
         print(
             "usage: python -m visipilot.runner [--log-file PATH] "
-            "[--verbose|--quiet] <script.py> [args...]",
+            "[--verbose|--quiet] <script.py|bundle.sikuli> [args...]",
             file=sys.stderr,
         )
         return 2

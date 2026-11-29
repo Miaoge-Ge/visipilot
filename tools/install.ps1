@@ -28,6 +28,7 @@ param(
   [switch]$DesktopShortcut,
   [switch]$AddToPath,
   [switch]$NoRegistry,
+  [switch]$NoShortcuts,
   [switch]$Quiet
 )
 
@@ -66,11 +67,45 @@ if (-not $Quiet)
 {
   Write-Host "Installing VisiPilot $version to $targetFull"
 }
+if ($sourceFull.StartsWith($targetFull + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'InstallDir must not contain the package.' }
+. (Join-Path $source 'tools/package_files.ps1')
+Assert-InstallRoot $targetFull
+$receipt = Resolve-PayloadPath $targetFull '.visipilot-install.json'
+$ownsPath = $false
+if (Test-Path -LiteralPath $receipt) {
+  $previous = Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
+  if ($previous.product -ne 'VisiPilot' -or $previous.location -ne $targetFull) { throw 'Install receipt belongs to a different location.' }
+  $ownsPath = [bool]$previous.ownsPath
+}
+$index = Read-PayloadIndex $source
+$indexName = 'package-files.json'
+$entries = @($index.files) + @([pscustomobject]@{ path = $indexName; sha256 = (Get-FileHash -LiteralPath (Join-Path $source $indexName)).Hash })
+if ((Test-Path -LiteralPath $targetFull) -and (Get-ChildItem -LiteralPath $targetFull -Force | Select-Object -First 1) -and
+    -not ((Test-Path -LiteralPath (Join-Path $targetFull 'VisiPilot.exe')) -and (Test-Path -LiteralPath (Join-Path $targetFull 'BUILD-INFO.txt')))) {
+  throw 'InstallDir is occupied by another application or user files.'
+}
 New-Item -ItemType Directory -Force -Path $targetFull | Out-Null
-Copy-Item -Path (Join-Path $source "*") -Destination $targetFull -Recurse -Force
-New-Item -ItemType Directory -Force -Path (Join-Path $targetFull "bin") | Out-Null
+$backup = Join-Path $targetFull ('.visipilot-backup-' + [guid]::NewGuid().ToString('N'))
+foreach ($entry in $entries) {
+  $sourceFile = Resolve-PayloadPath $source $entry.path
+  if ((Get-FileHash -LiteralPath $sourceFile).Hash -ne $entry.sha256) { throw "Package file differs from inventory: $sourceFile" }
+  $null = Resolve-PayloadPath $targetFull $entry.path
+}
+foreach ($entry in $entries) {
+  $target = Resolve-PayloadPath $targetFull $entry.path
+  if (Test-Path -LiteralPath $target) {
+    if ((Get-FileHash -LiteralPath $target).Hash -eq $entry.sha256) { continue }
+    $saved = Join-Path $backup $entry.path
+    [IO.Directory]::CreateDirectory((Split-Path -Parent $saved)) | Out-Null
+    [IO.File]::Copy($target, $saved)
+  }
+  [IO.Directory]::CreateDirectory((Split-Path -Parent $target)) | Out-Null
+  [IO.File]::Copy((Join-Path $source $entry.path), $target, $true)
+}
+if (Test-Path -LiteralPath $backup) { Write-Host "Previous file versions: $backup" }
 
 $exe = Join-Path $targetFull "VisiPilot.exe"
+if (-not $NoShortcuts) {
 $shell = New-Object -ComObject WScript.Shell
 $programs = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
 New-Item -ItemType Directory -Force -Path $programs | Out-Null
@@ -89,6 +124,8 @@ if ($DesktopShortcut)
   $desktopShortcut.WorkingDirectory = $targetFull
   $desktopShortcut.IconLocation = "$exe,0"
   $desktopShortcut.Save()
+}
+
 }
 
 if (-not $NoRegistry)
@@ -114,12 +151,16 @@ if ($AddToPath)
   if ($parts -notcontains $bin)
   {
     [Environment]::SetEnvironmentVariable("Path", (($parts + $bin) -join ';'), "User")
+    $ownsPath = $true
     if (-not $Quiet)
     {
       Write-Host "Added $bin to the user PATH (new shells only)."
     }
   }
 }
+
+[ordered]@{ product = 'VisiPilot'; location = $targetFull; ownsPath = $ownsPath } |
+  ConvertTo-Json | Set-Content -LiteralPath $receipt -Encoding UTF8
 
 if (-not $Quiet)
 {

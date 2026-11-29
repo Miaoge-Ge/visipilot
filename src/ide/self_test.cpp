@@ -348,6 +348,70 @@ int runEditorSelfTest(const QString& screenshotPath)
     checks.check(editing.font().pointSize() > fontBefore,
                  QStringLiteral("Ctrl+= zooms the editor in"));
 
+    const auto placeCursor = [&editing](int anchor, int position)
+    {
+      QTextCursor selected(editing.document());
+      selected.setPosition(anchor);
+      selected.setPosition(position, QTextCursor::KeepAnchor);
+      editing.setTextCursor(selected);
+    };
+    editing.setScriptText(QStringLiteral("click(\"icon.png\")\nnext"));
+    placeCursor(3, 3);
+    sendKey(Qt::Key_D, Qt::ControlModifier);
+    checks.check(editing.imageObjectCount() == 2 &&
+                     editing.scriptText() == QStringLiteral("click(\"icon.png\")\nclick(\"icon.png\")\nnext"),
+                 QStringLiteral("duplicating a screenshot line retains both image objects"));
+    editing.undo();
+    placeCursor(3, 3);
+    sendKey(Qt::Key_Down, Qt::AltModifier);
+    sendKey(Qt::Key_Up, Qt::AltModifier);
+    checks.check(editing.imageObjectCount() == 1 && editing.textCursor().position() == 3 &&
+                     editing.scriptText() == QStringLiteral("click(\"icon.png\")\nnext"),
+                 QStringLiteral("moving a screenshot line down then up keeps its asset and column"));
+    editing.setScriptText(QStringLiteral("one\ntwo"));
+    placeCursor(7, 7);
+    sendKey(Qt::Key_K, Qt::ControlModifier | Qt::ShiftModifier);
+    checks.check(editing.scriptText() == QStringLiteral("one"),
+                 QStringLiteral("deleting the final line also removes its preceding newline"));
+    editing.setScriptText(QStringLiteral("a\nb\nc"));
+    placeCursor(4, 0);
+    sendKey(Qt::Key_Tab, Qt::NoModifier);
+    checks.check(editing.scriptText() == QStringLiteral("    a\n    b\nc"),
+                 QStringLiteral("indent excludes the following unselected line"));
+    sendKey(Qt::Key_Backtab, Qt::ShiftModifier);
+    checks.check(editing.scriptText() == QStringLiteral("a\nb\nc") &&
+                     editing.textCursor().anchor() > editing.textCursor().position(),
+                 QStringLiteral("outdent preserves the reversed selection for repeated edits"));
+    placeCursor(0, 4);
+    sendKey(Qt::Key_Slash, Qt::ControlModifier);
+    checks.check(editing.scriptText() == QStringLiteral("# a\n# b\nc"),
+                 QStringLiteral("comment excludes the following unselected line"));
+    editing.setScriptText(QStringLiteral("x"));
+    placeCursor(1, 1);
+    sendKey(Qt::Key_Tab, Qt::NoModifier);
+    checks.check(editing.scriptText() == QStringLiteral("x   "),
+                 QStringLiteral("Tab advances to the next configured tab stop"));
+    editing.setScriptText(QStringLiteral("    if ready:"));
+    placeCursor(2, 2);
+    sendKey(Qt::Key_Return, Qt::NoModifier);
+    checks.check(editing.scriptText() == QStringLiteral("  \n    if ready:"),
+                 QStringLiteral("splitting indentation only copies whitespace left of the caret"));
+
+    const QList<QByteArray> formats = {
+        QByteArray("print(1)\r\nprint(2)\r\n"), QByteArray("\xef\xbb\xbfprint(1)\n"),
+        QByteArray::fromHex("fffe78000d000a00"), QByteArray("x\ry"), QByteArray("x\ny")};
+    for (const QByteArray& bytes : formats)
+    {
+      QFile original(root.filePath(QStringLiteral("format.py")));
+      const bool opened = original.open(QIODevice::WriteOnly | QIODevice::Truncate);
+      const bool written = opened && original.write(bytes) == bytes.size();
+      original.close();
+      const bool saved = written && editing.loadFromFile(original.fileName()) &&
+                         editing.saveToFile(original.fileName());
+      checks.check(saved && original.open(QIODevice::ReadOnly) && original.readAll() == bytes,
+                   QStringLiteral("file format byte round trip %1").arg(QString::fromLatin1(bytes.toHex())));
+    }
+
     PreferencesDialog preferences(&window);
     checks.check(preferences.tabWidthSpin() != nullptr &&
                      preferences.tabWidthSpin()->minimum() == 1 &&
@@ -1282,14 +1346,21 @@ int runEditorSelfTest(const QString& screenshotPath)
     checks.check(captureAction != nullptr, QStringLiteral("Capture action exists in Tools"));
     const auto visibleOverlay = []() -> CaptureOverlay*
     {
-      for (QWidget* widget : QApplication::topLevelWidgets())
+      QElapsedTimer timeout;
+      timeout.start();
+      do
       {
-        if (auto* candidate = qobject_cast<CaptureOverlay*>(widget);
-            candidate != nullptr && candidate->isVisible())
+        QApplication::processEvents();
+        for (QWidget* widget : QApplication::topLevelWidgets())
         {
-          return candidate;
+          if (auto* candidate = qobject_cast<CaptureOverlay*>(widget);
+              candidate != nullptr && candidate->isVisible())
+          {
+            return candidate;
+          }
         }
-      }
+        QThread::msleep(5);
+      } while (timeout.elapsed() < 2000);
       return nullptr;
     };
 
@@ -1337,7 +1408,7 @@ int runEditorSelfTest(const QString& screenshotPath)
         grab.image = QImage(64, 48, QImage::Format_ARGB32_Premultiplied);
         grab.image.fill(QColor(QStringLiteral("#336699")));
         grab.devicePixelRatio = 1.0;
-        overlay->setScreenGrabsForTest({grab});
+        overlay->setScreenGrabs({grab});
         overlay->setSelection(QRect(0, 0, 64, 48));
         checks.check(overlay->confirmSelection(),
                      QStringLiteral("capture overlay accepts a synthetic selection"));
@@ -1838,12 +1909,20 @@ int runOverlaySelfTest()
                QStringLiteral("selection outside every screen produces no image"));
 
   CaptureOverlay overlay;
-  overlay.setScreenGrabsForTest(grabs);
+  overlay.setScreenGrabs(grabs);
   overlay.setOutputDirectory(temporary.path());
   overlay.setSelection(QRect(-2000, -50, 4000, 2000));
   checks.check(overlay.selection() == QRect(-1280, 0, 3200, 1080),
                QStringLiteral("overlay clamps the selection to the negative-origin union"));
   overlay.setSelection(QRect(-100, 100, 300, 100));
+
+  overlay.resize(CaptureOverlay::unionOfGeometries({leftGrab.geometry, rightGrab.geometry}).size());
+  const QImage preview = overlay.grab().toImage();
+  const qreal previewScale = preview.devicePixelRatio();
+  const QColor menuPixel =
+      preview.pixelColor(qRound(1200 * previewScale), qRound(120 * previewScale));
+  checks.check(menuPixel == leftGrab.image.pixelColor(1200, 120),
+               QStringLiteral("selection preview shows the frozen desktop inside the mask"));
 
   bool captured = false;
   bool captureFailed = false;
@@ -1862,6 +1941,8 @@ int runOverlaySelfTest()
   checks.check(captured && !captureFailed, QStringLiteral("overlay emits the captured image"));
   checks.check(capturedImage.size() == QSize(300, 100),
                QStringLiteral("overlay capture has the selection size"));
+  checks.check(capturedImage.pixelColor(20, 20) == menuPixel,
+               QStringLiteral("inserted crop matches the frame displayed while selecting"));
   checks.check(!capturedPath.isEmpty() && QFileInfo::exists(capturedPath),
                QStringLiteral("overlay writes a PNG file"));
   checks.check(QFileInfo(capturedPath).fileName().startsWith(QStringLiteral("screenshot-")),
@@ -1881,7 +1962,7 @@ int runOverlaySelfTest()
     scaled.image.fill(QColor(QStringLiteral("#336699")));
     scaled.devicePixelRatio = 1.25;
     CaptureOverlay hidpi;
-    hidpi.setScreenGrabsForTest({scaled});
+    hidpi.setScreenGrabs({scaled});
     hidpi.setOutputDirectory(temporary.path());
     hidpi.setSelection(QRect(0, 0, 300, 100));
     QString hidpiPath;
@@ -1899,7 +1980,7 @@ int runOverlaySelfTest()
   }
 
   CaptureOverlay tiny;
-  tiny.setScreenGrabsForTest(grabs);
+  tiny.setScreenGrabs(grabs);
   tiny.setSelection(QRect(0, 0, 3, 3));
   bool tinyCaptured = false;
   QObject::connect(&tiny, &CaptureOverlay::captured, &tiny,

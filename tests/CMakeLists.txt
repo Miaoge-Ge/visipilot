@@ -79,7 +79,7 @@ add_test(
   NAME cli.too_many
   COMMAND ${CMAKE_COMMAND}
           "-DVISIPILOT_CLI=$<TARGET_FILE:visipilot_cli>"
-          -P "${CMAKE_CURRENT_SOURCE_DIR}/cli_too_many.cmake"
+          -P "${CMAKE_CURRENT_SOURCE_DIR}/cli/cli_too_many.cmake"
 )
 set_tests_properties(cli.too_many PROPERTIES TIMEOUT 30)
 
@@ -88,7 +88,7 @@ add_test(
   NAME cli.unknown_argument
   COMMAND ${CMAKE_COMMAND}
           "-DVISIPILOT_CLI=$<TARGET_FILE:visipilot_cli>"
-          -P "${CMAKE_CURRENT_SOURCE_DIR}/cli_unknown_argument.cmake"
+          -P "${CMAKE_CURRENT_SOURCE_DIR}/cli/cli_unknown_argument.cmake"
 )
 set_tests_properties(cli.unknown_argument PROPERTIES TIMEOUT 30)
 
@@ -177,6 +177,17 @@ if(TARGET visipilot_ide)
     TIMEOUT 60
     ENVIRONMENT_MODIFICATION "${VISIPILOT_IDE_PATH_MODS}"
   )
+
+  if(TARGET visipilot_launcher)
+    add_test(NAME launcher.relative_path
+      COMMAND ${CMAKE_COMMAND} "-DLAUNCHER=$<TARGET_FILE:visipilot_launcher>"
+              -P "${CMAKE_CURRENT_SOURCE_DIR}/launcher/relative_path.cmake")
+    set_tests_properties(launcher.relative_path PROPERTIES
+      ENVIRONMENT "${VISIPILOT_IDE_TEST_ENV}"
+      ENVIRONMENT_MODIFICATION "${VISIPILOT_IDE_PATH_MODS}"
+      WORKING_DIRECTORY "${VISIPILOT_IDE_TEST_TMP}"
+      TIMEOUT 45)
+  endif()
 
   # Step 18/22: editor serialization round trip (inline image object <-> quoted
   # path, Chinese and space-containing paths) plus the Step 22 image-height cap,

@@ -1,10 +1,16 @@
-# VisiPilot
+# VisiPilot 0.3.1
 
 **A native Windows visual-automation IDE — C++20 + Qt 6, no JVM.**
 
-[中文](README.zh-CN.md) · [Docs](docs/README.md) · [Quick start](docs/quickstart.md) · [Scripting](docs/scripting.md) · [Examples](examples/README.md) · [Install](docs/install.md) · [Migration](docs/migration.md) · [Compatibility](docs/compatibility.md) · [Known issues](docs/known-issues.md) · [Security](SECURITY.md) · [License](LICENSE)
+[中文](README.zh-CN.md) · [Docs](docs/README.md) · [Quick start](docs/guides/quickstart.md) · [Scripting](docs/guides/scripting.md) · [Examples](examples/README.md) · [Install](docs/guides/install.md) · [Migration](docs/guides/migration.md) · [Compatibility](docs/reference/compatibility.md) · [Known issues](docs/reference/known-issues.md) · [Security](SECURITY.md) · [License](LICENSE)
 
 VisiPilot combines screen capture, template matching, mouse/keyboard automation, global hotkeys and a script IDE in one native Windows application. Scripts are plain Python 3 and run in your existing interpreter.
+
+## Capture a popup menu
+
+Open a script in the IDE and place the caret where the image should go. Switch to the target application, open its context menu and press the global shortcut `Alt+Shift+2`. Drag across the menu items and release to insert the image. In 0.3.1, the preview and the saved PNG use the frame captured before the selection overlay opens. Press `Esc` to cancel. Starting capture from the IDE’s Tools menu hides the IDE first.
+
+To upgrade from 0.3.0 (including the capture-fix portable build), save your scripts and exit the old IDE to release the hotkey. Extract 0.3.1 to a new folder and run `VisiPilot.exe`. See the [upgrade guide](docs/guides/migration.md) for installed copies and rollback, and the [release notes](docs/releases/0.3.1.md) for this version.
 
 ## Features
 
@@ -88,6 +94,20 @@ type("hello")
 ```
 
 Legacy `MoveMouseDelay` / `ClickDelay` (seconds) remain readable; the millisecond fields take precedence when present. See **Preferences → Mouse/Keyboard** for the same values in the IDE.
+
+## Repository map
+
+| Location | Contents |
+|---|---|
+| `src/core/`, `src/platform/` | Matching, images, settings and Win32 `capture/`, `input/` and `ipc/` backends |
+| `src/ide/`, `src/launcher/` | Qt editor, selection overlay, script runner and Windows launcher |
+| `src/cli/`, `src/py/`, `src/bench/` | Command line, Python bindings and benchmarks |
+| `examples/`, `tests/` | Runnable scripts and regression tests, including command-line cases in `tests/cli/` |
+| `docs/` | Guides, reference material, the release checklist and version notes |
+| `cmake/`, `tools/`, `.github/workflows/` | Build configuration, dependency/packaging/verification tools and CI |
+| `third_party/`, `build/`, `dist/0.3.1/` | Local dependencies, build output and versioned release artifacts |
+
+[Documentation index](docs/README.md) · [Contributing](CONTRIBUTING.md)
 
 ## Package layout
 

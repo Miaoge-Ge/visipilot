@@ -24,6 +24,7 @@
 #include <QImage>
 #include <QPoint>
 #include <QRect>
+#include <QStringConverter>
 #include <QTextCharFormat>
 #include <QTextEdit>
 
@@ -149,6 +150,9 @@ private:
   LineNumberArea* lineNumberArea_ = nullptr;
   PythonHighlighter* highlighter_ = nullptr;
   QString filePath_;
+  QString lineEnding_ = QStringLiteral("\n");
+  QStringConverter::Encoding sourceEncoding_ = QStringConverter::Utf8;
+  bool writeBom_ = false;
   QImage previewCaptureForTest_;
   QRect previewDesktopRectForTest_;
   bool hasPreviewCaptureForTest_ = false;

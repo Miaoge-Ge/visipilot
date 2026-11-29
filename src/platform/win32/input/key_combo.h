@@ -24,7 +24,7 @@
 #include <vector>
 
 #include "platform/backend.h"
-#include "platform/win32/vk_table.h"
+#include "platform/win32/input/vk_table.h"
 
 namespace visipilot::platform
 {

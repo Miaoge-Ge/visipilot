@@ -40,7 +40,7 @@
 #include "core/errors.h"
 #include "core/result.h"
 #include "platform/backend.h"
-#include "platform/win32/win32_input.h"
+#include "platform/win32/input/win32_input.h"
 
 namespace
 {

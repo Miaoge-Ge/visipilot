@@ -34,6 +34,7 @@
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
+#include <QTextDocumentFragment>
 #include <QTextFragment>
 #include <QTextStream>
 #include <QTimer>
@@ -634,6 +635,7 @@ bool Editor::loadFromFile(const QString& path, QString* errorMessage)
     return false;
   }
 
+  const QByteArray prefix = file.peek(4);
   QTextStream stream(&file);
   stream.setEncoding(QStringConverter::Utf8);
   QString contents = trimmedBom(stream.readAll());
@@ -648,8 +650,24 @@ bool Editor::loadFromFile(const QString& path, QString* errorMessage)
     return false;
   }
 
+  sourceEncoding_ = stream.encoding();
+  writeBom_ = QStringConverter::encodingForData(prefix).has_value();
+  lineEnding_ = QStringLiteral("\n");
+  for (qsizetype index = 0; index < contents.size(); ++index)
+  {
+    if (contents.at(index) == QLatin1Char('\n'))
+    {
+      break;
+    }
+    if (contents.at(index) == QLatin1Char('\r'))
+    {
+      lineEnding_ = contents.mid(index, 2) == QStringLiteral("\r\n") ? QStringLiteral("\r\n")
+                                                                      : QStringLiteral("\r");
+      break;
+    }
+  }
   setFilePath(QFileInfo(path).absoluteFilePath());
-  setScriptText(normalizedLineEndings(contents));
+  setScriptText(contents);
   document()->setModified(false);
   return true;
 }
@@ -667,8 +685,14 @@ bool Editor::saveToFile(const QString& path, QString* errorMessage)
   }
 
   QTextStream stream(&file);
-  stream.setEncoding(QStringConverter::Utf8);
-  stream << scriptText();
+  stream.setEncoding(sourceEncoding_);
+  stream.setGenerateByteOrderMark(writeBom_);
+  QString source = scriptText();
+  if (lineEnding_ != QStringLiteral("\n"))
+  {
+    source.replace(QLatin1Char('\n'), lineEnding_);
+  }
+  stream << source;
   stream.flush();
   if (stream.status() != QTextStream::Ok || !file.commit())
   {
@@ -1166,7 +1190,12 @@ void Editor::indentSelectedLines(bool outdent)
     const QString lineText = selection.block().text();
     if (!outdent)
     {
-      selection.insertText(QString(tabWidth_, QLatin1Char(' ')));
+      int column = 0;
+      for (const QChar ch : QStringView(lineText).left(positionInBlock))
+      {
+        column += ch == QLatin1Char('\t') ? tabWidth_ - column % tabWidth_ : 1;
+      }
+      selection.insertText(QString(tabWidth_ - column % tabWidth_, QLatin1Char(' ')));
       setTextCursor(selection);
       return;
     }
@@ -1189,7 +1218,7 @@ void Editor::indentSelectedLines(bool outdent)
   const int start = selection.selectionStart();
   const int end = selection.selectionEnd();
   QTextBlock block = document()->findBlock(start);
-  const QTextBlock lastBlock = document()->findBlock(end);
+  const QTextBlock lastBlock = document()->findBlock(end - 1);
   QTextCursor edit(document());
   edit.beginEditBlock();
   while (block.isValid())
@@ -1222,31 +1251,26 @@ void Editor::indentSelectedLines(bool outdent)
   }
   edit.endEditBlock();
 
-  QTextCursor restored(document());
-  const int delta = outdent ? 0 : tabWidth_;
-  const int lastPosition = qMax(0, document()->characterCount() - 1);
-  restored.setPosition(qMin(start + delta, lastPosition));
-  restored.setPosition(qMin(end + delta, lastPosition), QTextCursor::KeepAnchor);
-  setTextCursor(restored);
+  setTextCursor(selection);
 }
 
 void Editor::duplicateSelectionOrLine()
 {
   QTextCursor cursor = textCursor();
   cursor.beginEditBlock();
-  if (cursor.hasSelection())
+  const bool wholeLine = !cursor.hasSelection();
+  if (wholeLine)
   {
-    const QString selected = cursor.selectedText();
-    cursor.setPosition(cursor.selectionEnd());
-    cursor.insertText(selected);
+    cursor.movePosition(QTextCursor::StartOfBlock);
+    cursor.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
   }
-  else
+  const QTextDocumentFragment copy(cursor);
+  cursor.setPosition(cursor.selectionEnd());
+  if (wholeLine)
   {
-    const QTextBlock block = cursor.block();
-    const QString line = block.text();
-    cursor.setPosition(block.position() + block.length() - 1);
-    cursor.insertText(QLatin1Char('\n') + line);
+    cursor.insertBlock();
   }
+  cursor.insertFragment(copy);
   cursor.endEditBlock();
   setTextCursor(cursor);
 }
@@ -1256,7 +1280,7 @@ void Editor::deleteCurrentLine()
   QTextCursor cursor = textCursor();
   const QTextBlock block = cursor.block();
   int start = block.position();
-  const int end = start + block.length();
+  const int end = qMin(start + block.length(), document()->characterCount() - 1);
   if (!block.next().isValid())
   {
     start = qMax(0, start - 1);
@@ -1284,13 +1308,27 @@ void Editor::moveCurrentLine(int delta)
   const int start = qMin(block.position(), other.position());
   const int end = qMax(block.position() + block.length() - 1,
                        other.position() + other.length() - 1);
-  const QString joined = other.text() + QLatin1Char('\n') + block.text();
+  const auto fragment = [](const QTextBlock& line)
+  {
+    QTextCursor text(line);
+    text.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
+    return QTextDocumentFragment(text);
+  };
+  const QTextDocumentFragment currentText = fragment(block);
+  const QTextDocumentFragment otherText = fragment(other);
+  const int currentOffset = cursor.positionInBlock();
+  const int movedStart = delta < 0 ? start : start + other.length();
   QTextCursor edit(document());
+  edit.beginEditBlock();
   edit.setPosition(start);
   edit.setPosition(end, QTextCursor::KeepAnchor);
-  edit.insertText(joined);
+  edit.removeSelectedText();
+  edit.insertFragment(delta < 0 ? currentText : otherText);
+  edit.insertBlock();
+  edit.insertFragment(delta < 0 ? otherText : currentText);
+  edit.endEditBlock();
   QTextCursor restored(document());
-  restored.setPosition(delta < 0 ? start + other.text().size() + 1 : start);
+  restored.setPosition(movedStart + currentOffset);
   setTextCursor(restored);
 }
 
@@ -1298,7 +1336,7 @@ void Editor::toggleComment()
 {
   QTextCursor selection = textCursor();
   QTextBlock block = document()->findBlock(selection.selectionStart());
-  const QTextBlock last = document()->findBlock(selection.selectionEnd());
+  const QTextBlock last = document()->findBlock(qMax(selection.selectionStart(), selection.selectionEnd() - 1));
   QVector<QTextBlock> blocks;
   bool allCommented = true;
   while (block.isValid())
@@ -1466,7 +1504,7 @@ void Editor::autoIndentNewline()
   {
     cursor.removeSelectedText();
   }
-  const QString text = cursor.block().text();
+  const QString text = cursor.block().text().left(cursor.positionInBlock());
   QString indent;
   for (const QChar ch : text)
   {
