@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.2.5] — 2026-11-29
+
+### Added
+
+- Core project scaffolding (`create_project`) with stable templates and manifest.
+- `blank`, `login` and `capture` project templates.
+- `visipilot templates` lists templates in text or JSON.
+- `visipilot init DIR [--name NAME] [--template ID] [--json]` creates a project.
+- `visipilot.json` records name, template, entry and format version.
+- IDE **File → New Project…** (`Ctrl+Shift+N`) with directory/name/template dialogs.
+- New projects open `main.py` and move the file browser root to the project.
+- Project scaffolds include `README.md` and `images/README.txt`.
+- `docs/projects.md` documents CLI and IDE project workflows.
+- Unit tests for template ids, scaffold files, duplicate protection and unknown templates.
+- Version 0.2.5 metadata.
+
 ## [0.2.4] — 2026-11-29
 
 ### Added

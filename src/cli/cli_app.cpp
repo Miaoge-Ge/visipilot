@@ -57,6 +57,7 @@
 #include "core/match.h"
 #include "core/pattern.h"
 #include "core/paths.h"
+#include "core/project_template.h"
 #include "core/region.h"
 #include "core/result.h"
 #include "core/screen.h"
@@ -1133,6 +1134,61 @@ int command_run(const RunOptions& options, bool json, std::ostream& out, std::os
   return status;
 }
 
+int command_templates(bool json, std::ostream& out)
+{
+  if (json)
+  {
+    Json body = Json::object();
+    body["ok"] = true;
+    body["templates"] = Json::array();
+    for (const ProjectTemplate& item : project_templates())
+    {
+      body["templates"].push_back(
+          Json{{"id", item.id}, {"title", item.title}, {"description", item.description}});
+    }
+    out << body.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << '\n';
+    return kExitSuccess;
+  }
+  for (const ProjectTemplate& item : project_templates())
+  {
+    out << item.id << '\t' << item.title << '\t' << item.description << '\n';
+  }
+  return kExitSuccess;
+}
+
+struct InitOptions
+{
+  std::string directory;
+  std::string name;
+  std::string project_template = "blank";
+  bool json = false;
+};
+
+int command_init(const InitOptions& options, bool json, std::ostream& out, std::ostream& err)
+{
+  Result<void> created =
+      create_project(fs::path(options.directory), options.name, options.project_template);
+  if (!created)
+  {
+    return report_error(created.error(), json, out, err);
+  }
+  if (json)
+  {
+    Json body = Json::object();
+    body["ok"] = true;
+    body["directory"] = options.directory;
+    body["name"] = options.name;
+    body["template"] = options.project_template;
+    body["entry"] = (fs::path(options.directory) / "main.py").string();
+    out << body.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << '\n';
+  }
+  else
+  {
+    out << "created " << (fs::path(options.directory) / "main.py").string() << '\n';
+  }
+  return kExitSuccess;
+}
+
 int command_doctor(bool json, std::ostream& out)
 {  const auto path_text = [](const std::filesystem::path& value)
   { return value.string(); };
@@ -1395,6 +1451,18 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
   run->add_option("--log-file", run_options.log_file, "Runner log path");
   run->add_flag("--json", run_options.json, "Capture output and print a JSON result");
 
+  bool templates_json = false;
+  CLI::App* templates = app.add_subcommand("templates", "List project templates");
+  templates->add_flag("--json", templates_json, "Output JSON");
+
+  InitOptions init_options;
+  CLI::App* init = app.add_subcommand("init", "Create a project from a template");
+  init->add_option("directory", init_options.directory, "Project directory")->required();
+  init->add_option("--name", init_options.name, "Project name (default: directory name)");
+  init->add_option("--template", init_options.project_template,
+                   "Template id (blank, login, capture)");
+  init->add_flag("--json", init_options.json, "Output JSON");
+
   if (arguments.empty())
   {
     out << app.help();
@@ -1459,7 +1527,7 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
   // before unknown options, which hides the more useful ExtrasError. Handle the
   // "only global flags" case here instead.
   if (!*version && !*find && !*click && !*type_command && !*scroll && !*wait && !*capture &&
-      !*run && !*doctor)
+      !*run && !*doctor && !*templates && !*init)
   {
     return report_usage_error("no subcommand given", json, out, err);
   }
@@ -1471,6 +1539,14 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
   if (*doctor)
   {
     return command_doctor(json || doctor_json, out);
+  }
+  if (*templates)
+  {
+    return command_templates(json || templates_json, out);
+  }
+  if (*init)
+  {
+    return command_init(init_options, json || init_options.json, out, err);
   }
   if (*find)
   {

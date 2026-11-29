@@ -60,6 +60,14 @@ QString Translator::text(Text key) const
     return pick(zh, "帮助(&H)", "&Help");
   case Text::ActionNew:
     return pick(zh, "新建脚本(&N)", "&New Script");
+  case Text::ActionNewProject:
+    return pick(zh, "新建项目(&J)…", "New &Project…");
+  case Text::NewProjectTitle:
+    return pick(zh, "新建项目", "New Project");
+  case Text::NewProjectName:
+    return pick(zh, "项目名称", "Project name");
+  case Text::NewProjectTemplate:
+    return pick(zh, "模板", "Template");
   case Text::ActionOpen:
     return pick(zh, "打开(&O)…", "&Open…");
   case Text::ActionOpenRecent:

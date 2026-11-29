@@ -18,6 +18,9 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QFileDialog>
+#include <QInputDialog>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QFileInfo>
 #include <QFileSystemModel>
 #include <QHBoxLayout>
@@ -70,6 +73,98 @@ QString hotkeyLabel(HotkeyAction action)
 {
   return localized(action == HotkeyAction::Screenshot ? Text::PrefsHotkeysScreenshot
                                                       : Text::PrefsHotkeysStop);
+}
+
+struct IdeProjectTemplate
+{
+  const char* id;
+  const char* title;
+};
+
+constexpr IdeProjectTemplate kProjectTemplates[] = {
+    {"blank", "Blank script"},
+    {"login", "Login flow"},
+    {"capture", "Capture screenshot"},
+};
+
+QString projectMainScript(const QString& name, const QString& id)
+{
+  if (id == QStringLiteral("login"))
+  {
+    return QStringLiteral("wait(\"username.png\", 10)\n"
+                          "click(\"username.png\")\n"
+                          "type(\"demo@example.com\")\n"
+                          "click(\"password.png\")\n"
+                          "type(\"secret\")\n"
+                          "click(\"login_button.png\")\n"
+                          "wait(\"dashboard.png\", 15)\n");
+  }
+  if (id == QStringLiteral("capture"))
+  {
+    return QStringLiteral("capture(\"screenshot.png\")\n"
+                          "print(\"saved screenshot.png\")\n");
+  }
+  return QStringLiteral("# %1\n"
+                        "print(\"Hello from %1\")\n"
+                        "\n"
+                        "# click(\"button.png\")\n")
+      .arg(name);
+}
+
+bool writeProjectFile(const QString& path, const QByteArray& data, QString* error)
+{
+  QFile file(path);
+  if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+  {
+    *error = file.errorString();
+    return false;
+  }
+  if (file.write(data) != data.size())
+  {
+    *error = file.errorString();
+    return false;
+  }
+  return true;
+}
+
+bool createProjectScaffold(const QString& parent, const QString& name, const QString& id,
+                           QString* error)
+{
+  const QString directory = QDir(parent).filePath(name);
+  QDir project(directory);
+  if (project.exists() && !project.entryList(QDir::AllEntries | QDir::NoDotAndDotDot).isEmpty())
+  {
+    *error = QStringLiteral("project directory is not empty");
+    return false;
+  }
+  if (!QDir().mkpath(directory) || !QDir().mkpath(directory + QStringLiteral("/images")))
+  {
+    *error = QStringLiteral("cannot create project directory");
+    return false;
+  }
+
+  QJsonObject manifest;
+  manifest.insert(QStringLiteral("name"), name);
+  manifest.insert(QStringLiteral("template"), id);
+  manifest.insert(QStringLiteral("entry"), QStringLiteral("main.py"));
+  manifest.insert(QStringLiteral("version"), 1);
+  const QByteArray manifestJson = QJsonDocument(manifest).toJson(QJsonDocument::Indented);
+
+  const QString readme =
+      QStringLiteral("# %1\n\nVisiPilot project created from the `%2` template.\n\n"
+                     "Run `python -m visipilot.runner main.py`.\n")
+          .arg(name, id);
+  if (!writeProjectFile(directory + QStringLiteral("/main.py"),
+                        projectMainScript(name, id).toUtf8(), error) ||
+      !writeProjectFile(directory + QStringLiteral("/visipilot.json"), manifestJson, error) ||
+      !writeProjectFile(directory + QStringLiteral("/README.md"), readme.toUtf8(), error) ||
+      !writeProjectFile(directory + QStringLiteral("/images/README.txt"),
+                        QByteArrayLiteral("Put screenshots and template PNG files here.\n"),
+                        error))
+  {
+    return false;
+  }
+  return true;
 }
 
 } // namespace
@@ -455,6 +550,11 @@ void MainWindow::createActions()
   actionNew_->setShortcut(QKeySequence::New);
   connect(actionNew_, &QAction::triggered, this, &MainWindow::newScript);
 
+  actionNewProject_ = new QAction(this);
+  actionNewProject_->setObjectName(QStringLiteral("actionNewProject"));
+  actionNewProject_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+N")));
+  connect(actionNewProject_, &QAction::triggered, this, &MainWindow::newProject);
+
   actionOpen_ = new QAction(this);
   actionOpen_->setShortcut(QKeySequence::Open);
   connect(actionOpen_, &QAction::triggered, this, &MainWindow::openScript);
@@ -604,6 +704,7 @@ void MainWindow::createMenus()
 {
   fileMenu_ = menuBar()->addMenu(QString());
   fileMenu_->addAction(actionNew_);
+  fileMenu_->addAction(actionNewProject_);
   fileMenu_->addAction(actionOpen_);
   fileMenu_->addAction(actionOpenSikuli_);
   recentMenu_ = fileMenu_->addMenu(QString());
@@ -888,6 +989,7 @@ void MainWindow::retranslateUi()
   themeMenu_->setTitle(localized(Text::ThemeMenu));
 
   actionNew_->setText(localized(Text::ActionNew));
+  actionNewProject_->setText(localized(Text::ActionNewProject));
   actionOpen_->setText(localized(Text::ActionOpen));
   actionOpenSikuli_->setText(localized(Text::ActionOpenSikuli));
   actionSave_->setText(localized(Text::ActionSave));
@@ -1047,6 +1149,54 @@ void MainWindow::addRecentFile(const QString& path)
 void MainWindow::newScript()
 {
   addEditor(QString(), QString());
+}
+
+void MainWindow::newProject()
+{
+  const QString parent = QFileDialog::getExistingDirectory(
+      this, localized(Text::NewProjectTitle), QDir::homePath());
+  if (parent.isEmpty())
+  {
+    return;
+  }
+  bool ok = false;
+  const QString name = QInputDialog::getText(this, localized(Text::NewProjectTitle),
+                                             localized(Text::NewProjectName), QLineEdit::Normal,
+                                             QStringLiteral("MyProject"), &ok)
+                           .trimmed();
+  if (!ok || name.isEmpty())
+  {
+    return;
+  }
+
+  QStringList ids;
+  QStringList labels;
+  for (const IdeProjectTemplate& item : kProjectTemplates)
+  {
+    ids.push_back(QString::fromLatin1(item.id));
+    labels.push_back(QString::fromLatin1(item.title));
+  }
+  const QString label = QInputDialog::getItem(this, localized(Text::NewProjectTitle),
+                                              localized(Text::NewProjectTemplate), labels, 0, false,
+                                              &ok);
+  if (!ok)
+  {
+    return;
+  }
+  const QString id = ids.value(labels.indexOf(label), QStringLiteral("blank"));
+  QString error;
+  if (!createProjectScaffold(parent, name, id, &error))
+  {
+    QMessageBox::warning(this, localized(Text::NewProjectTitle), error);
+    return;
+  }
+  const QString directory = QDir(parent).filePath(name);
+  const QString entry = QDir(directory).filePath(QStringLiteral("main.py"));
+  openScriptFile(entry);
+  if (fileBrowserDock_ != nullptr)
+  {
+    fileBrowserDock_->setRootPath(directory);
+  }
 }
 
 void MainWindow::openScript()

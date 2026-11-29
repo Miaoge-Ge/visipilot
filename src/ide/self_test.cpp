@@ -1103,6 +1103,10 @@ int runEditorSelfTest(const QString& screenshotPath)
 
       auto* newAction = mainWindow.findChild<QAction*>(QStringLiteral("actionNew"));
       checks.check(newAction != nullptr, QStringLiteral("New action exists in the menu"));
+      auto* newProjectAction =
+          mainWindow.findChild<QAction*>(QStringLiteral("actionNewProject"));
+      checks.check(newProjectAction != nullptr,
+                   QStringLiteral("New Project action exists in the menu"));
       if (newAction != nullptr)
       {
         newAction->trigger();

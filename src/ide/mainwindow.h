@@ -121,6 +121,7 @@ private:
   void addRecentFile(const QString& path);
 
   void newScript();
+  void newProject();
   void openScript();
   void openSikuliFolder();
   void openScriptFile(const QString& path, bool addToRecent = true);
@@ -185,6 +186,7 @@ private:
   QActionGroup* themeGroup_ = nullptr;
 
   QAction* actionNew_ = nullptr;
+  QAction* actionNewProject_ = nullptr;
   QAction* actionOpen_ = nullptr;
   QAction* actionOpenSikuli_ = nullptr;
   QAction* actionSave_ = nullptr;
