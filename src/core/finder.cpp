@@ -147,6 +147,31 @@ cv::Mat to_bgr(const cv::Mat& mat)
   return mat;
 }
 
+// Extract once per image before matching or partitioning the score map.
+cv::Mat feature_image(const cv::Mat& bgr, MatchAlgorithm algorithm)
+{
+  if (algorithm == MatchAlgorithm::chroma)
+  {
+    cv::Mat lab;
+    cv::cvtColor(bgr, lab, cv::COLOR_BGR2Lab);
+    std::vector<cv::Mat> channels;
+    cv::split(lab, channels);
+    // Keep a* and b*, removing the lightness component.
+    cv::Mat chroma;
+    cv::merge(std::vector<cv::Mat>{channels[1], channels[2]}, chroma);
+    return chroma;
+  }
+  if (algorithm != MatchAlgorithm::gray && algorithm != MatchAlgorithm::edge) return bgr;
+  cv::Mat gray;
+  cv::cvtColor(bgr, gray, cv::COLOR_BGR2GRAY);
+  if (algorithm == MatchAlgorithm::gray) return gray;
+  cv::Mat dx, dy, magnitude;
+  cv::Sobel(gray, dx, CV_32F, 1, 0);
+  cv::Sobel(gray, dy, CV_32F, 0, 1);
+  cv::magnitude(dx, dy, magnitude);
+  return magnitude;
+}
+
 /// @brief 计算模板的纯色/黑色属性与多尺度因子。
 TemplateTraits describe_template(const cv::Mat& templ)
 {
@@ -201,6 +226,13 @@ Result<MatchPlan> plan_for(const Pattern& pattern, const TemplateTraits& traits)
 {
   switch (pattern.algorithm)
   {
+  case MatchAlgorithm::gray:
+    return automatic_plan(false, traits);
+  case MatchAlgorithm::edge:
+    if (traits.plain) return Error{ErrorCode::InvalidArgument, "template has no usable edges"};
+    return MatchPlan{cv::TM_CCORR_NORMED, false, false};
+  case MatchAlgorithm::chroma:
+    return MatchPlan{cv::TM_SQDIFF, false, true};
   case MatchAlgorithm::automatic:
     return automatic_plan(pattern.exact_match(), traits);
   case MatchAlgorithm::sqdiff_normed:
@@ -257,6 +289,16 @@ cv::Mat match_scores(const cv::Mat& image, const cv::Mat& templ, const MatchPlan
     cv::matchTemplate(image, templ, raw, plan.method);
   }
 
+  if (plan.method == cv::TM_SQDIFF)
+  {
+    // Convert squared Lab chroma errors to a bounded mean-distance score.
+    raw *= 1.0 / static_cast<double>(templ.total());
+    cv::max(raw, 0.0, raw);
+    cv::sqrt(raw, raw);
+    raw = 1.0 - raw / 128.0;
+    clamp_unit(raw);
+    return raw;
+  }
   cv::Mat scores;
   if (plan.difference)
   {
@@ -643,9 +685,10 @@ Result<std::vector<Match>> Finder::run(const Pattern& pattern, bool find_all)
     return Error{ErrorCode::Timeout, "aborted"};
   }
 
-  const cv::Mat source = to_bgr(source_.mat());
-  const cv::Mat raw_template = to_bgr(pattern.image.mat());
-  const cv::Mat dpi_template = prepare_template(source_, pattern);
+  const cv::Mat source = feature_image(to_bgr(source_.mat()), pattern.algorithm);
+  const cv::Mat raw_bgr = to_bgr(pattern.image.mat());
+  const cv::Mat dpi_template = feature_image(prepare_template(source_, pattern), pattern.algorithm);
+  const cv::Mat raw_template = raw_bgr.size() == dpi_template.size() ? dpi_template : feature_image(raw_bgr, pattern.algorithm);
   if (dpi_template.cols > source.cols || dpi_template.rows > source.rows)
   {
     return Error{ErrorCode::NotFound, "pattern " + format_size(dpi_template) +

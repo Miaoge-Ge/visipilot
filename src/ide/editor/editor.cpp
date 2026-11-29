@@ -1,6 +1,7 @@
 #include "editor.h"
 
 #include "highlighter.h"
+#include "project_paths.h"
 #include "i18n.h"
 #include "inline_image.h"
 #include "preferences.h"
@@ -31,6 +32,12 @@
 #include <QScrollBar>
 #include <QStringConverter>
 #include <QInputDialog>
+#include <QDialog>
+#include <QPushButton>
+#include <QCheckBox>
+#include <QFormLayout>
+#include <QLineEdit>
+#include <QLabel>
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
@@ -301,6 +308,17 @@ bool parsePatternExpression(const QString& text, int index, ImageSpan* span)
     }
     ++call;
     call = skipInlineSpaces(text, call);
+
+    if (method == QLatin1String("algorithm"))
+    {
+      QString name;
+      if (!parseStringLiteral(text, call, &call, &name) || !engineAlgorithms().contains(name)) return false;
+      call = skipInlineSpaces(text, call);
+      if (call >= text.size() || text.at(call) != QLatin1Char(')')) return false;
+      settings.algorithm = name;
+      cursor = call + 1;
+      continue;
+    }
 
     if (method == QLatin1String("exact"))
     {
@@ -610,7 +628,7 @@ void Editor::setFilePath(const QString& path)
     document()->setBaseUrl(QUrl());
     return;
   }
-  QDir directory = QFileInfo(filePath_).absoluteDir();
+  QDir directory(scriptDirectory());
   document()->setBaseUrl(QUrl::fromLocalFile(directory.absolutePath() + QLatin1Char('/')));
 }
 
@@ -620,7 +638,8 @@ QString Editor::scriptDirectory() const
   {
     return {};
   }
-  return QFileInfo(filePath_).absolutePath();
+  const auto root = projectRootFor(filePath_);
+  return root.isEmpty() ? QFileInfo(filePath_).absolutePath() : root;
 }
 
 bool Editor::loadFromFile(const QString& path, QString* errorMessage)
@@ -920,17 +939,6 @@ void Editor::editImageSettings(int position)
 
   ImageSettingsDialog dialog(current, this);
   dialog.setPreviewContext(targetPath, preview.filePath, engine);
-  bool appliedLive = false;
-  connect(&dialog, &ImageSettingsDialog::applied, this,
-          [&](const ImageSettings& setting)
-          {
-            if (setting != current)
-            {
-              setImageSettings(objectPosition, setting);
-              appliedLive = true;
-            }
-          });
-
   if (!preview.isValid())
   {
     dialog.setPreview(QImage(), QRect(), QRect(), false, 0.0,
@@ -951,7 +959,7 @@ void Editor::editImageSettings(int position)
     else
     {
       match =
-          runEngineFind(engine, targetPath, preview.filePath, QStringLiteral("auto"), 5000, &error);
+          runEngineFind(engine, targetPath, preview.filePath, dialog.algorithm(), 5000, &error, current.exact || current.similarity >= 0.99);
     }
     dialog.setPreview(preview.image, preview.desktopRect, match.rect, match.found, match.score,
                       error);
@@ -964,12 +972,6 @@ void Editor::editImageSettings(int position)
   }
   if (result != QDialog::Accepted)
   {
-    // Apply is live; Cancel restores the settings captured when the dialog
-    // opened. OK keeps the last live-applied values.
-    if (appliedLive)
-    {
-      setImageSettings(objectPosition, current);
-    }
     return;
   }
   const ImageSettings updated = dialog.settings();
@@ -1434,59 +1436,89 @@ void Editor::goToLine()
 
 void Editor::findText()
 {
-  bool ok = false;
-  const QString text =
-      QInputDialog::getText(this, QStringLiteral("Find"), QStringLiteral("Text:"),
-                            QLineEdit::Normal, lastSearch_, &ok);
-  if (!ok || text.isEmpty())
-  {
-    return;
-  }
-  lastSearch_ = text;
-  if (!find(text))
-  {
-    QTextCursor cursor = textCursor();
-    cursor.movePosition(QTextCursor::Start);
-    setTextCursor(cursor);
-    if (!find(text))
-    {
-      QApplication::beep();
-    }
-  }
+  showSearch(false);
 }
 
 void Editor::replaceText()
 {
-  bool ok = false;
-  const QString needle =
-      QInputDialog::getText(this, QStringLiteral("Replace"), QStringLiteral("Find:"),
-                            QLineEdit::Normal, lastSearch_, &ok);
-  if (!ok || needle.isEmpty())
-  {
-    return;
-  }
-  lastSearch_ = needle;
-  const QString replacement =
-      QInputDialog::getText(this, QStringLiteral("Replace"), QStringLiteral("Replace with:"),
-                            QLineEdit::Normal, QString(), &ok);
-  if (!ok)
-  {
-    return;
-  }
-  QTextCursor cursor = textCursor();
-  cursor.movePosition(QTextCursor::Start);
-  setTextCursor(cursor);
-  int replaced = 0;
-  while (find(needle) && replaced < 10000)
-  {
-    QTextCursor target = textCursor();
-    target.insertText(replacement);
-    ++replaced;
-  }
-  if (replaced > 0)
-  {
+  showSearch(true);
+}
+
+void Editor::showSearch(bool replace)
+{
+  const bool zh = Translator::instance().language() == Lang::Chinese;
+  auto* dialog = findChild<QDialog*>("searchDialog");
+  if (dialog) { dialog->close(); dialog->setObjectName(QString()); }
+  dialog = new QDialog(this);
+  dialog->setObjectName("searchDialog");
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  dialog->setWindowTitle(replace ? (zh ? "查找和替换" : "Find and replace") : (zh ? "查找" : "Find"));
+  auto* form = new QFormLayout(dialog);
+  const QString selection = textCursor().selectedText();
+  auto* query = new QLineEdit(selection.isEmpty() || selection.contains(QChar::ObjectReplacementCharacter) ? lastSearch_ : selection, dialog);
+  query->setObjectName("searchQuery");
+  form->addRow(zh ? "查找" : "Find", query);
+  auto* value = new QLineEdit(dialog);
+  value->setObjectName("replacementText");
+  if (replace) form->addRow(zh ? "替换为" : "Replace with", value); else value->hide();
+  auto* exact = new QCheckBox(zh ? "区分大小写" : "Match case", dialog);
+  form->addRow(exact);
+  auto* previous = new QPushButton(zh ? "上一个" : "Previous", dialog);
+  auto* next = new QPushButton(zh ? "下一个" : "Next", dialog);
+  next->setDefault(true);
+  form->addRow(previous, next);
+  auto* message = new QLabel(dialog);
+  auto flags = [exact] { return exact->isChecked() ? QTextDocument::FindFlags(QTextDocument::FindCaseSensitively) : QTextDocument::FindFlags(); };
+  auto seek = [this, query, message, zh, flags](bool backwards) {
+    lastSearch_ = query->text();
+    if (lastSearch_.isEmpty() || lastSearch_.contains(QChar::ObjectReplacementCharacter)) return false;
+    auto options = flags();
+    if (backwards) options |= QTextDocument::FindBackward;
+    auto match = document()->find(lastSearch_, textCursor(), options);
+    if (match.isNull())
+      match = document()->find(lastSearch_, backwards ? document()->characterCount()-1 : 0, options);
+    if (match.isNull()) { message->setText(zh ? "没有匹配项" : "No matches"); return false; }
+    setTextCursor(match);
     ensureCursorVisible();
+    message->setText((zh ? QStringLiteral("第 %1 行") : QStringLiteral("Line %1")).arg(match.blockNumber()+1));
+    return true;
+  };
+  connect(next, &QPushButton::clicked, dialog, [seek] { seek(false); });
+  connect(previous, &QPushButton::clicked, dialog, [seek] { seek(true); });
+  if (replace)
+  {
+    auto* one = new QPushButton(zh ? "替换当前" : "Replace current", dialog);
+    auto* all = new QPushButton(zh ? "全部替换" : "Replace all", dialog);
+    all->setObjectName("replaceAll");
+    form->addRow(one, all);
+    connect(one, &QPushButton::clicked, dialog, [=, this] {
+      if (query->text().isEmpty() || query->text().contains(QChar::ObjectReplacementCharacter)) return;
+      auto cursor = textCursor();
+      if (!cursor.hasSelection() || cursor.selectedText().compare(query->text(), exact->isChecked() ? Qt::CaseSensitive : Qt::CaseInsensitive) != 0)
+      { seek(false); return; }
+      cursor.insertText(value->text(), QTextCharFormat());
+      setTextCursor(cursor);
+      seek(false);
+    });
+    connect(all, &QPushButton::clicked, dialog, [=, this] {
+      const auto needle = query->text();
+      if (needle.isEmpty() || needle.contains(QChar::ObjectReplacementCharacter)) return;
+      QTextCursor edit(document());
+      edit.beginEditBlock();
+      int count = 0;
+      for (auto match = document()->find(needle, 0, flags()); !match.isNull(); match = document()->find(needle, match, flags()))
+      {
+        match.insertText(value->text(), QTextCharFormat());
+        ++count;
+      }
+      edit.endEditBlock();
+      message->setText((zh ? QStringLiteral("已替换 %1 处") : QStringLiteral("Replaced %1 matches")).arg(count));
+    });
   }
+  form->addRow(message);
+  dialog->show();
+  query->setFocus();
+  query->selectAll();
 }
 
 void Editor::selectCurrentLine()
@@ -1723,6 +1755,7 @@ QMimeData* Editor::createMimeDataFromSelection() const
       item.insert(QStringLiteral("similarity"), settings.similarity);
       item.insert(QStringLiteral("offsetX"), settings.offsetX);
       item.insert(QStringLiteral("offsetY"), settings.offsetY);
+      item.insert(QStringLiteral("algorithm"), settings.algorithm);
       item.insert(QStringLiteral("exact"), settings.exact);
       items.append(item);
       continue;
@@ -1791,6 +1824,8 @@ void Editor::insertFromMimeData(const QMimeData* source)
           item.value(QStringLiteral("similarity")).toDouble(kDefaultImageSimilarity);
       settings.offsetX = item.value(QStringLiteral("offsetX")).toInt();
       settings.offsetY = item.value(QStringLiteral("offsetY")).toInt();
+      const auto algorithm = item.value(QStringLiteral("algorithm")).toString();
+      if (engineAlgorithms().contains(algorithm)) settings.algorithm = algorithm;
       settings.exact = item.value(QStringLiteral("exact")).toBool();
       settings.similarity = qBound(kMinImageSimilarity, settings.similarity, kMaxImageSimilarity);
       settings.offsetX = qBound(kMinImageOffset, settings.offsetX, kMaxImageOffset);

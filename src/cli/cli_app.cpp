@@ -26,6 +26,8 @@
 #include "cli/cli_app.h"
 
 #include <algorithm>
+#include <process.h>
+#include <windows.h>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -62,6 +64,7 @@
 #include "core/match.h"
 #include "core/pattern.h"
 #include "core/paths.h"
+#include "core/project.h"
 #include "core/project_template.h"
 #include "core/region.h"
 #include "core/result.h"
@@ -215,7 +218,7 @@ CLI::Validator algorithm_validator()
                           if (!from_string(value).has_value())
                           {
                             return "invalid algorithm '" + value +
-                                   "' (expected auto, sqdiff, ccorr or ccoeff)";
+                                   "' (expected sqdiff, ccorr, ccoeff, gray, edge or chroma)";
                           }
                           return {};
                         },
@@ -559,7 +562,7 @@ Result<Pattern> load_pattern(const std::string& image_path, double similarity,
   if (!parsed.has_value())
   {
     return Error{ErrorCode::InvalidArgument,
-                 "invalid algorithm '" + algorithm + "' (expected auto, sqdiff, ccorr or ccoeff)"};
+                 "invalid algorithm '" + algorithm + "' (expected sqdiff, ccorr, ccoeff, gray, edge or chroma)"};
   }
   Result<Image> image = Image::from_file(path_from_utf8(image_path));
   if (!image)
@@ -704,6 +707,8 @@ Result<void> perform_click(Screen& screen, Region& region, const Match& match, M
 /// `find` 的参数。
 struct FindOptions
 {
+  bool compare = false;
+  bool exact = false;
   std::string image;
   std::string source;
   std::string region;
@@ -801,7 +806,35 @@ int command_find(const FindOptions& options, bool json, const std::string& fake_
   {
     return report_error(pattern.error(), json, out, err);
   }
+  pattern.value().exact = options.exact;
 
+  if (options.compare)
+  {
+    if (options.source.empty()) return report_usage_error("--compare requires --source", json, out, err);
+    auto frame = Image::from_file(path_from_utf8(options.source));
+    if (!frame) return report_error(frame.error(), json, out, err);
+    Json results = Json::array();
+    for (const auto method : k_all_match_algorithms)
+    {
+      if (method == MatchAlgorithm::automatic) continue;
+      pattern.value().algorithm = method;
+      const auto begin = std::chrono::steady_clock::now();
+      const auto match = find_in_image(frame.value(), pattern.value(), region.value());
+      Json row{{"algorithm", std::string(to_string(method))}, {"elapsed_ms", elapsed_ms(begin)},
+               {"found", match.has_value()}};
+      if (match)
+      {
+        row["score"] = match.value().score;
+        row["x"] = match.value().rect.x;
+        row["y"] = match.value().rect.y;
+      }
+      else row["detail"] = match.error().detail;
+      if (!json) out << row.dump() << '\n';
+      results.push_back(std::move(row));
+    }
+    if (json) out << Json{{"ok", true}, {"results", std::move(results)}}.dump() << '\n';
+    return kExitSuccess;
+  }
   Result<Match> match = [&]() -> Result<Match>
   {
     if (!options.source.empty())
@@ -1096,13 +1129,12 @@ std::wstring quote_windows_arg(const std::wstring& value)
 
 int command_run(const RunOptions& options, bool json, std::ostream& out, std::ostream& err)
 {
-  const fs::path script = fs::path(options.script);
-  if (!fs::is_regular_file(script))
+  const auto entry = resolve_script_entry(path_from_utf8(options.script));
+  if (!entry)
   {
-    return report_error(Error{ErrorCode::ScriptError,
-                              "script not found: " + script.string()},
-                        json, out, err);
+    return report_error(entry.error(), json, out, err);
   }
+  const fs::path& script = entry.value();
 
   std::string python = options.python;
   if (python.empty())
@@ -1166,7 +1198,7 @@ int command_run(const RunOptions& options, bool json, std::ostream& out, std::os
     Json body = Json::object();
     body["ok"] = status == 0;
     body["exit_code"] = status;
-    body["script"] = script.string();
+    body["script"] = path_to_utf8(script);
     body["output"] = captured;
     out << body.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << '\n';
     return status == 0 ? kExitSuccess : status;
@@ -1447,13 +1479,15 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
   find->add_option("--image", find_options.image, "Target template image")
       ->required()
       ->check(existing_file_validator());
+  find->add_flag("--compare", find_options.compare, "Compare the six algorithms on a saved --source image");
+  find->add_flag("--exact", find_options.exact, "Use exact pattern matching");
   find->add_option("--source", find_options.source, "Search this image instead of the screen")
       ->check(existing_file_validator());
   find->add_option("--similarity", find_options.similarity, "Minimum similarity (0..1)")
       ->check(CLI::Range(0.0, 1.0))
       ->capture_default_str();
   find->add_option("--algorithm", find_options.algorithm,
-                   "Template matching algorithm (auto, sqdiff, ccorr, ccoeff)")
+                   "Template matching algorithm (sqdiff, ccorr, ccoeff, gray, edge, chroma)")
       ->check(algorithm_validator())
       ->capture_default_str();
   find->add_option("--region", find_options.region, "Search region x,y,w,h");
@@ -1479,7 +1513,7 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
       ->capture_default_str();
   click
       ->add_option("--algorithm", click_options.algorithm,
-                   "Template matching algorithm (auto, sqdiff, ccorr, ccoeff)")
+                   "Template matching algorithm (sqdiff, ccorr, ccoeff, gray, edge, chroma)")
       ->check(algorithm_validator())
       ->capture_default_str();
   click->add_option("--region", click_options.region, "Search region x,y,w,h");
@@ -1514,7 +1548,7 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
       ->capture_default_str();
   type_command
       ->add_option("--algorithm", type_options.algorithm,
-                   "Template matching algorithm (auto, sqdiff, ccorr, ccoeff)")
+                   "Template matching algorithm (sqdiff, ccorr, ccoeff, gray, edge, chroma)")
       ->check(algorithm_validator())
       ->capture_default_str();
   type_command->add_option("--region", type_options.region, "Search region x,y,w,h");
@@ -1536,7 +1570,7 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
       ->capture_default_str();
   scroll
       ->add_option("--algorithm", scroll_options.algorithm,
-                   "Template matching algorithm (auto, sqdiff, ccorr, ccoeff)")
+                   "Template matching algorithm (sqdiff, ccorr, ccoeff, gray, edge, chroma)")
       ->check(algorithm_validator())
       ->capture_default_str();
   scroll->add_option("--region", scroll_options.region, "Search region x,y,w,h");
@@ -1555,7 +1589,7 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
       ->check(CLI::Range(0.0, 1.0))
       ->capture_default_str();
   wait->add_option("--algorithm", wait_options.algorithm,
-                   "Template matching algorithm (auto, sqdiff, ccorr, ccoeff)")
+                   "Template matching algorithm (sqdiff, ccorr, ccoeff, gray, edge, chroma)")
       ->check(algorithm_validator())
       ->capture_default_str();
   wait->add_option("--region", wait_options.region, "Search region x,y,w,h");
@@ -1567,9 +1601,14 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
   capture->add_option("--region", capture_options.region, "Capture region x,y,w,h");
   capture->add_flag("--json", capture_options.json, "Output JSON");
 
+  std::string check_project;
+  bool check_json = false;
+  CLI::App* check = app.add_subcommand("check", "Inspect saved Python and image assets without running the project");
+  check->add_option("project", check_project, ".vpt project directory")->required();
+  check->add_flag("--json", check_json, "Print structured diagnostics");
   RunOptions run_options;
   CLI::App* run = app.add_subcommand("run", "Run a Python script through visipilot.runner");
-  run->add_option("script", run_options.script, "Script path")->required();
+  run->add_option("script", run_options.script, "Python script or native .vpt project directory")->required();
   run->add_option("args", run_options.args, "Arguments passed to the script");
   run->add_option("--python", run_options.python,
                   "Python executable (default: VISIPILOT_PYTHON_EXE or python)");
@@ -1582,8 +1621,9 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
 
   InitOptions init_options;
   CLI::App* init = app.add_subcommand("init", "Create a project from a template");
-  init->add_option("directory", init_options.directory, "Project directory")->required();
-  init->add_option("--name", init_options.name, "Project name (default: directory name)");
+  init->add_option("directory", init_options.directory,
+                   "Exact target directory (e.g. Demo.vpt); no suffix is appended")->required();
+  init->add_option("--name", init_options.name, "Display name only (default: directory name)");
   init->add_option("--template", init_options.project_template,
                    "Template id (blank, login, capture)");
   init->add_flag("--json", init_options.json, "Output JSON");
@@ -1665,7 +1705,7 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
   // before unknown options, which hides the more useful ExtrasError. Handle the
   // "only global flags" case here instead.
   if (!*version && !*find && !*click && !*type_command && !*scroll && !*wait && !*capture &&
-      !*run && !*doctor && !*templates && !*init && !*examples)
+      !*check && !*run && !*doctor && !*templates && !*init && !*examples)
   {
     return report_usage_error("no subcommand given", json, out, err);
   }
@@ -1673,6 +1713,25 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
   if (*version)
   {
     return command_version(json || version_json, out);
+  }
+  if (*check)
+  {
+    std::wstring executable(32768, L'\0');
+    const auto length = GetModuleFileNameW(nullptr, executable.data(), static_cast<DWORD>(executable.size()));
+    executable.resize(length);
+    const auto parent = fs::path(executable).parent_path().parent_path();
+    auto helper = parent / "visipilot" / "assets.py";
+    if (!fs::is_regular_file(helper)) helper = parent / "py" / "visipilot" / "assets.py";
+    if (!fs::is_regular_file(helper)) return report_usage_error("cannot locate visipilot/assets.py", json || check_json, out, err);
+    const wchar_t* configured = _wgetenv(L"VISIPILOT_PYTHON_EXE");
+    const wchar_t* python = configured && *configured ? configured : L"python";
+    const auto path = quote_windows_arg(fs::absolute(path_from_utf8(check_project)).wstring());
+    const auto tool = quote_windows_arg(helper.wstring());
+    const auto arg0 = quote_windows_arg(python);
+    const wchar_t* args[] = {arg0.c_str(), tool.c_str(), path.c_str(), json || check_json ? L"--json" : nullptr, nullptr};
+    const auto status = _wspawnvp(_P_WAIT, python, args);
+    if (status < 0) return report_usage_error("cannot start Python", json || check_json, out, err);
+    return static_cast<int>(status);
   }
   if (*doctor)
   {

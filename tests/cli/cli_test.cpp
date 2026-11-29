@@ -917,6 +917,27 @@ TEST_CASE("cli: Unicode project and example paths round trip", "[cli][robustness
   }
 }
 
+TEST_CASE("cli: init uses its literal directory and run reports missing bundle entries", "[cli][run]")
+{
+  TempDir temp{"literal-dir"};
+  for (const char* folder : {"plain", "Demo.vpt"})
+  {
+    const auto directory = temp.path() / folder;
+    const auto result = run({"init", path_to_utf8(directory), "--name", "Display", "--json"});
+    REQUIRE(result.code == 0);
+    const auto body = parse_json(result.out);
+    CHECK(body.at("name") == "Display");
+    CHECK(path_from_utf8(body.at("entry").get<std::string>()) == directory / "main.py");
+    CHECK(fs::is_regular_file(directory / "main.py"));
+  }
+  const auto bundle = temp.path() / fs::path(u8"空 工程.VPT");
+  REQUIRE(fs::create_directory(bundle));
+  const auto result = run({"run", path_to_utf8(bundle), "--json"});
+  REQUIRE(result.code == 1);
+  const auto detail = parse_json(result.out).at("error").at("detail").get<std::string>();
+  CHECK(detail.find(path_to_utf8(bundle / "main.py")) != std::string::npos);
+}
+
 TEST_CASE("cli: region endpoints must fit signed coordinates", "[cli][robustness]")
 {
   for (const auto* region : {"2147483647,0,1,1", "0,2147483640,1,16"})

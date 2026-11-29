@@ -673,7 +673,7 @@ Result<Pattern> apply_algorithm(Pattern pattern, const std::string& algorithm)
   if (!parsed.has_value())
   {
     return Error{ErrorCode::InvalidArgument,
-                 "invalid algorithm '" + algorithm + "' (expected auto, sqdiff, ccorr or ccoeff)"};
+                 "invalid algorithm '" + algorithm + "' (expected sqdiff, ccorr, ccoeff, gray, edge or chroma)"};
   }
   pattern.algorithm = *parsed;
   return pattern;
@@ -1201,13 +1201,13 @@ void bind_pattern(py::module_& module)
             if (!parsed.has_value())
             {
               throw py::value_error("invalid algorithm '" + name +
-                                    "' (expected auto, sqdiff, ccorr or ccoeff)");
+                                    "' (expected sqdiff, ccorr, ccoeff, gray, edge or chroma)");
             }
             self.pattern.algorithm = *parsed;
             return self;
           },
           py::arg("algorithm"), py::return_value_policy::reference_internal,
-          "Set the matching algorithm (auto, sqdiff, ccorr, ccoeff) and return self.")
+          "Set the matching algorithm (sqdiff, ccorr, ccoeff, gray, edge, chroma) and return self.")
       .def_property_readonly(
           "algorithm_name",
           [](const PyPattern& self) { return std::string{to_string(self.pattern.algorithm)}; },
@@ -1668,7 +1668,7 @@ void bind_functions(py::module_& module)
       py::arg("source_path"), py::arg("target_path"), py::arg("similarity") = kDefaultSimilarity,
       py::arg("algorithm") = "",
       "Match a template file inside a source image file (no desktop needed).\n\n"
-      "algorithm may be 'auto', 'sqdiff', 'ccorr' or 'ccoeff'.");
+      "algorithm may be 'sqdiff', 'ccorr', 'ccoeff', 'gray', 'edge' or 'chroma'.");
 
   module.def(
       "capture",

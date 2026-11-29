@@ -1,4 +1,8 @@
 #include "mainwindow.h"
+#include "welcome_page.h"
+#include <QSignalBlocker>
+#include "project_diagnostics.h"
+#include "project_paths.h"
 
 #include "app_window.h"
 #include "capture_overlay.h"
@@ -58,7 +62,6 @@ namespace
 
 constexpr int kMaxRecentFiles = 10;
 constexpr const char* kFileBrowserRootKey = "fileBrowserRoot";
-constexpr const char* kFileBrowserVisibleKey = "fileBrowserVisible";
 
 QString settingKey(const char* key)
 {
@@ -129,10 +132,9 @@ bool writeProjectFile(const QString& path, const QByteArray& data, QString* erro
   return true;
 }
 
-bool createProjectScaffold(const QString& parent, const QString& name, const QString& id,
+bool createProjectScaffold(const QString& directory, const QString& name, const QString& id,
                            QString* error)
 {
-  const QString directory = QDir(parent).filePath(name);
   QDir project(directory);
   if (project.exists() && !project.entryList(QDir::AllEntries | QDir::NoDotAndDotDot).isEmpty())
   {
@@ -450,13 +452,15 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
   {
     resize(1200, 800);
   }
-  restoreState(settings.value(settingKey(settings_key::kWindowState)).toByteArray());
 
   createActions();
   createMenus();
   createCentralWidget();
   createConsoleDock();
   createFileBrowserDock();
+  restoreState(settings.value(settingKey(settings_key::kWindowState)).toByteArray());
+  fileBrowserDock_->show();
+  consoleDock_->show();
   createStatusBar();
   loadRecentFiles();
   retranslateUi();
@@ -587,9 +591,9 @@ void MainWindow::createActions()
   actionOpen_->setShortcut(QKeySequence::Open);
   connect(actionOpen_, &QAction::triggered, this, &MainWindow::openScript);
 
-  actionOpenSikuli_ = new QAction(this);
-  actionOpenSikuli_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+O")));
-  connect(actionOpenSikuli_, &QAction::triggered, this, &MainWindow::openSikuliFolder);
+  actionOpenProjectFolder_ = new QAction(this);
+  actionOpenProjectFolder_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+O")));
+  connect(actionOpenProjectFolder_, &QAction::triggered, this, &MainWindow::openProjectFolder);
 
   actionSave_ = new QAction(this);
   actionSave_->setShortcut(QKeySequence::Save);
@@ -735,7 +739,7 @@ void MainWindow::createMenus()
   fileMenu_->addAction(actionNew_);
   fileMenu_->addAction(actionNewProject_);
   fileMenu_->addAction(actionOpen_);
-  fileMenu_->addAction(actionOpenSikuli_);
+  fileMenu_->addAction(actionOpenProjectFolder_);
   recentMenu_ = fileMenu_->addMenu(QString());
   fileMenu_->addSeparator();
   fileMenu_->addAction(actionSave_);
@@ -768,6 +772,17 @@ void MainWindow::createMenus()
 
   toolsMenu_ = menuBar()->addMenu(QString());
   toolsMenu_->addAction(actionCapture_);
+  actionCheck_ = toolsMenu_->addAction(QString());
+  actionCheck_->setObjectName(QStringLiteral("actionCheckProject"));
+  connect(actionCheck_, &QAction::triggered, this, [this] {
+    const QString root = currentEditor() ? projectRootFor(currentEditor()->filePath()) : QString();
+    if (root.isEmpty()) { statusBar()->showMessage(localized(Text::OpenProjectFolderTitle), 5000); return; }
+    showProjectDiagnostics(this, root, configuredPythonExecutable(), configuredPythonPath(),
+                           [this](const QString& path, int line) {
+                             openScriptFile(path, false);
+                             if (auto* editor = findOpenEditor(path)) editor->goToLine(qMax(1, line));
+                           });
+  });
   toolsMenu_->addAction(actionAppWindows_);
   toolsMenu_->addSeparator();
   toolsMenu_->addAction(actionPreferences_);
@@ -801,17 +816,17 @@ void MainWindow::createFileBrowserDock()
   connect(fileBrowserDock_, &QDockWidget::visibilityChanged, this,
           [this](bool visible)
           {
-            if (actionFileBrowser_ != nullptr && actionFileBrowser_->isChecked() != visible)
+            if (actionFileBrowser_ != nullptr)
             {
-              actionFileBrowser_->setChecked(visible);
+              const QSignalBlocker blocker(actionFileBrowser_);
+              actionFileBrowser_->setChecked(!fileBrowserDock_->isHidden());
             }
             if (visible && fileBrowserDock_ != nullptr && fileBrowserDock_->rootPath().isEmpty() &&
                 !fileBrowserInitialRoot_.isEmpty())
             {
               setFileBrowserRoot(fileBrowserInitialRoot_, fileBrowserInitialPinned_);
             }
-            QSettings settings;
-            settings.setValue(settingKey(kFileBrowserVisibleKey), visible);
+
           });
 
   QSettings settings;
@@ -824,9 +839,8 @@ void MainWindow::createFileBrowserDock()
   }
   fileBrowserRootPinned_ = storedRootValid;
 
-  const bool visible = settings.value(settingKey(kFileBrowserVisibleKey), true).toBool();
-  actionFileBrowser_->setChecked(visible);
-  fileBrowserDock_->setVisible(visible);
+  actionFileBrowser_->setChecked(true);
+  fileBrowserDock_->show();
 
   // Set the lazy root after the initial visibility change above, otherwise the
   // dock's visibilityChanged handler would populate it synchronously.
@@ -837,11 +851,8 @@ void MainWindow::createFileBrowserDock()
   // expensive part of constructing the window. Do it after the first event-loop
   // turn, and only when the dock is actually visible; toggling it on later
   // populates the root lazily.
-  if (visible)
-  {
-    QTimer::singleShot(0, this, [this, root, storedRootValid]
-                       { setFileBrowserRoot(root, storedRootValid); });
-  }
+  QTimer::singleShot(0, this, [this, root, storedRootValid]
+                     { if (fileBrowserDock_->rootPath().isEmpty()) setFileBrowserRoot(root, storedRootValid); });
 }
 
 void MainWindow::setFileBrowserRoot(const QString& path, bool pinned)
@@ -922,25 +933,11 @@ void MainWindow::createCentralWidget()
             updateEditorActions();
           });
 
-  welcomePage_ = new QWidget(tabs_);
-  auto* layout = new QVBoxLayout(welcomePage_);
-  layout->setContentsMargins(56, 64, 56, 48);
-  layout->setSpacing(14);
-
-  welcomeTitle_ = new QLabel(welcomePage_);
-  welcomeTitle_->setObjectName(QStringLiteral("welcomeTitle"));
-  welcomeBody_ = new QLabel(welcomePage_);
-  welcomeBody_->setObjectName(QStringLiteral("welcomeBody"));
-  welcomeBody_->setWordWrap(true);
-  welcomeBody_->setMaximumWidth(780);
-  welcomeHint_ = new QLabel(welcomePage_);
-  welcomeHint_->setObjectName(QStringLiteral("welcomeHint"));
-  welcomeHint_->setWordWrap(true);
-
-  layout->addWidget(welcomeTitle_);
-  layout->addWidget(welcomeBody_);
-  layout->addWidget(welcomeHint_);
-  layout->addStretch(1);
+  welcomePage_ = new WelcomePage(tabs_);
+  connect(welcomePage_, &WelcomePage::createRequested, actionNewProject_, &QAction::trigger);
+  connect(welcomePage_, &WelcomePage::projectRequested, actionOpenProjectFolder_, &QAction::trigger);
+  connect(welcomePage_, &WelcomePage::scriptRequested, actionOpen_, &QAction::trigger);
+  connect(welcomePage_, &WelcomePage::recentRequested, this, &MainWindow::openRecentFile);
 
   // The welcome page is a normal closable tab (Step 22): closing it only
   // removes it from the tab bar, Help -> Welcome re-inserts the same page.
@@ -962,8 +959,10 @@ void MainWindow::createConsoleDock()
   resizeDocks({consoleDock_}, {210}, Qt::Vertical);
 
   connect(actionToggleConsole_, &QAction::toggled, consoleDock_, &QDockWidget::setVisible);
-  connect(consoleDock_, &QDockWidget::visibilityChanged, actionToggleConsole_,
-          &QAction::setChecked);
+  connect(consoleDock_, &QDockWidget::visibilityChanged, this, [this] {
+    const QSignalBlocker blocker(actionToggleConsole_);
+    actionToggleConsole_->setChecked(!consoleDock_->isHidden());
+  });
 
   // QPlainTextEdit's default context menu is English; replace it with the i18n
   // table's copy/select-all/clear entries.
@@ -1022,7 +1021,7 @@ void MainWindow::retranslateUi()
   actionNew_->setText(localized(Text::ActionNew));
   actionNewProject_->setText(localized(Text::ActionNewProject));
   actionOpen_->setText(localized(Text::ActionOpen));
-  actionOpenSikuli_->setText(localized(Text::ActionOpenSikuli));
+  actionOpenProjectFolder_->setText(localized(Text::ActionOpenProjectFolder));
   actionSave_->setText(localized(Text::ActionSave));
   actionSaveAs_->setText(localized(Text::ActionSaveAs));
   actionExit_->setText(localized(Text::ActionExit));
@@ -1034,6 +1033,7 @@ void MainWindow::retranslateUi()
   actionInsertImage_->setText(localized(Text::ActionInsertImage));
   actionRun_->setText(localized(Text::ActionRun));
   actionStop_->setText(localized(Text::ActionStop));
+  actionCheck_->setText(Translator::instance().language() == Lang::Chinese ? QStringLiteral("检查工程…") : QStringLiteral("Check project…"));
   actionCapture_->setText(localized(Text::ActionCaptureInsert));
   actionAppWindows_->setText(localized(Text::ActionAppWindows));
   actionToggleConsole_->setText(localized(Text::ActionToggleConsole));
@@ -1054,10 +1054,6 @@ void MainWindow::retranslateUi()
   {
     fileBrowserDock_->retranslateUi();
   }
-
-  welcomeTitle_->setText(localized(Text::WelcomeTitle));
-  welcomeBody_->setText(localized(Text::WelcomeBody));
-  welcomeHint_->setText(localized(Text::WelcomeHint));
 
   const int welcomeIndex = tabs_->indexOf(welcomePage_);
   if (welcomeIndex >= 0)
@@ -1128,6 +1124,7 @@ void MainWindow::updateEditorActions()
 
 void MainWindow::updateRecentFilesMenu()
 {
+  if (welcomePage_) welcomePage_->updateContent(recentFiles_);
   recentMenu_->clear();
   if (recentFiles_.isEmpty())
   {
@@ -1216,18 +1213,35 @@ void MainWindow::newProject()
   }
   const QString id = ids.value(labels.indexOf(label), QStringLiteral("blank"));
   QString error;
-  if (!createProjectScaffold(parent, name, id, &error))
+  if (!createProject(parent, name, id, &error))
   {
     QMessageBox::warning(this, localized(Text::NewProjectTitle), error);
-    return;
   }
-  const QString directory = QDir(parent).filePath(name);
+}
+
+bool MainWindow::createProject(const QString& parent, const QString& name, const QString& templateId,
+                               QString* error)
+{
+  const bool hasSuffix = name.endsWith(QLatin1String(".vpt"), Qt::CaseInsensitive);
+  const QString stem = hasSuffix ? name.chopped(4) : name;
+  if (stem.trimmed().isEmpty() || stem == QStringLiteral(".") || stem == QStringLiteral("..") ||
+      QFileInfo(QDir::fromNativeSeparators(name)).fileName() != name || name.contains(QLatin1Char(':')))
+  {
+    *error = localized(Text::ProjectNameInvalid);
+    return false;
+  }
+  const QString directory = QDir(parent).filePath(hasSuffix ? name : name + QStringLiteral(".vpt"));
+  if (!createProjectScaffold(directory, stem, templateId, error))
+  {
+    return false;
+  }
   const QString entry = QDir(directory).filePath(QStringLiteral("main.py"));
   openScriptFile(entry);
   if (fileBrowserDock_ != nullptr)
   {
     fileBrowserDock_->setRootPath(directory);
   }
+  return true;
 }
 
 void MainWindow::openScript()
@@ -1240,17 +1254,17 @@ void MainWindow::openScript()
   }
 }
 
-void MainWindow::openSikuliFolder()
+void MainWindow::openProjectFolder()
 {
   const QString path =
-      QFileDialog::getExistingDirectory(this, localized(Text::OpenSikuliTitle), lastScriptDir());
+      QFileDialog::getExistingDirectory(this, localized(Text::OpenProjectFolderTitle), lastScriptDir());
   if (!path.isEmpty())
   {
-    openSikuliFolderPath(path);
+    openProjectFolderPath(path);
   }
 }
 
-void MainWindow::openSikuliFolderPath(const QString& path)
+void MainWindow::openProjectFolderPath(const QString& path)
 {
   const QDir directory(path);
   if (!directory.exists())
@@ -1260,36 +1274,38 @@ void MainWindow::openSikuliFolderPath(const QString& path)
     return;
   }
 
-  QFileInfoList scripts =
-      directory.entryInfoList({QStringLiteral("*.py")}, QDir::Files, QDir::Name);
-  if (scripts.isEmpty())
+  const QFileInfo folder(directory.absolutePath());
+  if (folder.suffix().compare("vpt", Qt::CaseInsensitive) != 0)
   {
-    QMessageBox::information(this, localized(Text::OpenSikuliTitle),
-                             localized(Text::OpenSikuliEmpty));
+    statusBar()->showMessage(localized(Text::OpenProjectFolderTitle), 6000);
     return;
   }
-
-  // SikuliX convention: foo.sikuli/foo.py is the entry script. Open it first.
-  QString preferred = directory.dirName();
-  if (preferred.endsWith(QLatin1String(".sikuli"), Qt::CaseInsensitive))
+  QStringList entries{folder.completeBaseName() + ".py", QStringLiteral("main.py")};
+  QFile manifest(directory.filePath("visipilot.json"));
+  if (manifest.exists() || QFileInfo(manifest).isSymLink())
   {
-    preferred.chop(static_cast<int>(QLatin1String(".sikuli").size()));
-    preferred += QStringLiteral(".py");
-    for (int index = 0; index < scripts.size(); ++index)
+    entries.clear();
+    if (insideProject(directory, QFileInfo(manifest)) && manifest.open(QIODevice::ReadOnly))
+      entries << QJsonDocument::fromJson(manifest.readAll()).object().value("entry").toString();
+  }
+  QString entryPath;
+  for (const auto& name : entries)
+  {
+    const QString relative = QDir::fromNativeSeparators(name);
+    const QFileInfo file(directory.filePath(relative));
+    if (!QDir::isAbsolutePath(relative) && !relative.contains(':') && !relative.split('/').contains("..") &&
+        relative.endsWith(".py", Qt::CaseInsensitive) && file.isFile() && insideProject(directory, file))
     {
-      if (scripts.at(index).fileName().compare(preferred, Qt::CaseInsensitive) == 0)
-      {
-        scripts.move(index, 0);
-        break;
-      }
+      entryPath = file.absoluteFilePath();
+      break;
     }
   }
-
-  for (const QFileInfo& script : std::as_const(scripts))
+  if (entryPath.isEmpty())
   {
-    openScriptFile(script.absoluteFilePath(), false);
+    QMessageBox::warning(this, localized(Text::OpenProjectFolderTitle), localized(Text::ProjectEntryMissing));
+    return;
   }
-
+  openScriptFile(entryPath, false);
   QSettings settings;
   settings.setValue(settingKey(settings_key::kLastScriptDir), directory.absolutePath());
   addRecentFile(directory.absolutePath());
@@ -1304,7 +1320,7 @@ void MainWindow::openScriptFile(const QString& path, bool addToRecent)
 {
   if (QFileInfo(path).isDir())
   {
-    openSikuliFolderPath(path);
+    openProjectFolderPath(path);
     return;
   }
 
@@ -1317,31 +1333,20 @@ void MainWindow::openScriptFile(const QString& path, bool addToRecent)
     }
     if (!fileBrowserRootPinned_)
     {
-      setFileBrowserRoot(QFileInfo(path).absolutePath(), false);
+      setFileBrowserRoot(projectRootFor(path).isEmpty() ? QFileInfo(path).absolutePath() : projectRootFor(path), false);
     }
     return;
   }
 
-  QFile file(path);
-  if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+  auto* editor = addEditor(path, QString());
+  QString error;
+  if (!editor->loadFromFile(path, &error))
   {
-    QMessageBox::warning(
-        this, localized(Text::ErrorTitle),
-        localized(Text::ErrorOpenFailed).arg(QDir::toNativeSeparators(path), file.errorString()));
+    tabs_->removeTab(tabs_->indexOf(editor));
+    editor->deleteLater();
+    QMessageBox::warning(this, localized(Text::ErrorTitle), error);
     return;
   }
-
-  QTextStream stream(&file);
-  stream.setEncoding(QStringConverter::Utf8);
-  QString contents = stream.readAll();
-  if (contents.startsWith(QChar(0xFEFF)))
-  {
-    contents.remove(0, 1);
-  }
-  file.close();
-
-  addEditor(QFileInfo(path).absoluteFilePath(), contents);
-
   QSettings settings;
   settings.setValue(settingKey(settings_key::kLastScriptDir), QFileInfo(path).absolutePath());
   if (addToRecent)
@@ -1350,7 +1355,7 @@ void MainWindow::openScriptFile(const QString& path, bool addToRecent)
   }
   if (!fileBrowserRootPinned_)
   {
-    setFileBrowserRoot(QFileInfo(path).absolutePath(), false);
+    setFileBrowserRoot(projectRootFor(path).isEmpty() ? QFileInfo(path).absolutePath() : projectRootFor(path), false);
   }
   statusBar()->showMessage(localized(Text::StatusOpened).arg(QFileInfo(path).fileName()), 4000);
 }
@@ -1695,7 +1700,8 @@ QString MainWindow::captureDirectory() const
 {
   if (const Editor* editor = currentEditor(); editor != nullptr && !editor->filePath().isEmpty())
   {
-    return QFileInfo(editor->filePath()).absolutePath();
+    const QString root = projectRootFor(editor->filePath());
+    return root.isEmpty() ? QFileInfo(editor->filePath()).absolutePath() : QDir(root).filePath("images");
   }
   return QDir::tempPath();
 }
@@ -1948,7 +1954,7 @@ bool MainWindow::saveEditor(Editor* editor, bool saveAs)
   addRecentFile(path);
   if (!fileBrowserRootPinned_)
   {
-    setFileBrowserRoot(QFileInfo(path).absolutePath(), false);
+    setFileBrowserRoot(projectRootFor(path).isEmpty() ? QFileInfo(path).absolutePath() : projectRootFor(path), false);
   }
   statusBar()->showMessage(localized(Text::StatusSaved).arg(QFileInfo(path).fileName()), 4000);
   return true;
@@ -2045,7 +2051,6 @@ void MainWindow::closeEvent(QCloseEvent* event)
   if (fileBrowserDock_ != nullptr)
   {
     QSettings settings;
-    settings.setValue(settingKey(kFileBrowserVisibleKey), fileBrowserDock_->isVisible());
     if (!fileBrowserDock_->rootPath().isEmpty())
     {
       settings.setValue(settingKey(kFileBrowserRootKey), fileBrowserDock_->rootPath());

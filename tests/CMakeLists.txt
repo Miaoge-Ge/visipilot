@@ -96,7 +96,7 @@ set_tests_properties(cli.unknown_argument PROPERTIES TIMEOUT 30)
 # `visipilot` is importable because src/py copies the package next to _visipilot.pyd;
 # the fake backend keeps `initialize()` off the real desktop.
 if(TARGET visipilot_py AND Python3_Interpreter_FOUND)
-  foreach(visipilot_python_test basic runner sikuli_shim)
+  foreach(visipilot_python_test basic runner sikuli_shim assets)
     add_test(
       NAME python.${visipilot_python_test}
       COMMAND ${CMAKE_COMMAND} -E env

@@ -1,21 +1,21 @@
-# VisiPilot 0.3.1
+# VisiPilot 0.4.0 (preview)
 
 **A native Windows visual-automation IDE — C++20 + Qt 6, no JVM.**
 
-[中文](README.zh-CN.md) · [Docs](docs/README.md) · [Quick start](docs/guides/quickstart.md) · [Scripting](docs/guides/scripting.md) · [Examples](examples/README.md) · [Install](docs/guides/install.md) · [Migration](docs/guides/migration.md) · [Compatibility](docs/reference/compatibility.md) · [Known issues](docs/reference/known-issues.md) · [Security](SECURITY.md) · [License](LICENSE)
+[中文](README.zh-CN.md) · [Docs](docs/README.md) · [Quick start](docs/guides/quickstart.md) · [Scripting](docs/guides/scripting.md) · [Examples](examples/README.md) · [Install](docs/guides/install.md) · [Compatibility](docs/reference/compatibility.md) · [Known issues](docs/reference/known-issues.md) · [Security](SECURITY.md) · [License](LICENSE)
 
 VisiPilot combines screen capture, template matching, mouse/keyboard automation, global hotkeys and a script IDE in one native Windows application. Scripts are plain Python 3 and run in your existing interpreter.
 
 ## Capture a popup menu
 
-Open a script in the IDE and place the caret where the image should go. Switch to the target application, open its context menu and press the global shortcut `Alt+Shift+2`. Drag across the menu items and release to insert the image. In 0.3.1, the preview and the saved PNG use the frame captured before the selection overlay opens. Press `Esc` to cancel. Starting capture from the IDE’s Tools menu hides the IDE first.
+Open a script in the IDE and place the caret where the image should go. Switch to the target application, open its context menu and press the global shortcut `Alt+Shift+2`. Drag across the menu items and release to insert the image. The preview and the saved PNG use the frame captured before the selection overlay opens. Press `Esc` to cancel. Starting capture from the IDE’s Tools menu hides the IDE first.
 
-To upgrade from 0.3.0 (including the capture-fix portable build), save your scripts and exit the old IDE to release the hotkey. Extract 0.3.1 to a new folder and run `VisiPilot.exe`. See the [upgrade guide](docs/guides/migration.md) for installed copies and rollback, and the [release notes](docs/releases/0.3.1.md) for this version.
+Save your scripts and exit the IDE before launching the new package. [Preview notes](docs/releases/0.4.0.md)
 
 ## Features
 
 - **Capture & matching** — GDI capture (DIB zero-copy), similarity thresholds, `auto` / `sqdiff` / `ccorr` / `ccoeff`, multi-scale search, `findAll`, per-monitor DPI handling.
-- **Regions & screens** — `Screen`, `Region`, `Pattern`, `Match`, image paths and `.sikuli` project directories.
+- **Regions & screens** — `Screen`, `Region`, `Pattern`, `Match`, image paths and native `.vpt` project directories.
 - **CLI** — `find`, `click`, `wait`, `capture`, `type`, `scroll`, `run`; text or JSON output; file-source mode needs no desktop.
 - **Python API** — `from visipilot import *`; two selectable naming surfaces (`native` snake_case, `compat` camelCase, or both) via `VISIPILOT_API` / Preferences; bare `click()`/`type()`/`Key` names are pre-bound by the runner; no `initialize()` call needed.
 - **IDE** — inline screenshots, syntax highlighting, line numbers, file browser, console, script runner, desktop match preview, global hotkeys, light/dark themes, Chinese/English UI.
@@ -105,7 +105,7 @@ Legacy `MoveMouseDelay` / `ClickDelay` (seconds) remain readable; the millisecon
 | `examples/`, `tests/` | Runnable scripts and regression tests, including command-line cases in `tests/cli/` |
 | `docs/` | Guides, reference material, the release checklist and version notes |
 | `cmake/`, `tools/`, `.github/workflows/` | Build configuration, dependency/packaging/verification tools and CI |
-| `third_party/`, `build/`, `dist/0.3.1/` | Local dependencies, build output and versioned release artifacts |
+| `third_party/`, `build/`, `dist/0.4.0/` | Local dependencies, build output and versioned release artifacts |
 
 [Documentation index](docs/README.md) · [Contributing](CONTRIBUTING.md)
 

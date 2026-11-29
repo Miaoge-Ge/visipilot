@@ -2,7 +2,7 @@
 
 - **UAC/管理员窗口**：普通进程无法捕获或注入更高完整性级别窗口（UIPI）。
 - **锁屏/安全桌面**：不能截图或输入，这是 Windows 安全边界。
-- **OCR**：0.3.1 不内置 OCR；没有 Tesseract/tessdata。未来通过 `OcrProvider` 插件接入。
+- **OCR**：当前版本不内置 OCR；没有 Tesseract/tessdata。未来通过 `OcrProvider` 插件接入。
 - **MCP**：不提供 MCP 服务器；不要从旧版本迁移 MCP 配置。
 - **高对比度主题**：未作为独立主题；Windows 系统高对比度只部分继承。
 - **屏幕阅读器**：图片预览是自绘控件，提供文本状态但空间描述有限。

@@ -444,11 +444,31 @@ void CaptureOverlay::mouseReleaseEvent(QMouseEvent* event)
     update();
     return;
   }
-  confirmSelection();
+  if (!event->modifiers().testFlag(Qt::ShiftModifier)) confirmSelection();
 }
 
 void CaptureOverlay::keyPressEvent(QKeyEvent* event)
 {
+  if (!dragging_ && !selection_.isEmpty() && event->key() >= Qt::Key_Left && event->key() <= Qt::Key_Down)
+  {
+    const int step = event->modifiers().testFlag(Qt::ControlModifier) ? 10 : 1;
+    const int dx = (event->key() == Qt::Key_Right ? step : event->key() == Qt::Key_Left ? -step : 0);
+    const int dy = (event->key() == Qt::Key_Down ? step : event->key() == Qt::Key_Up ? -step : 0);
+    QRect next = selection_;
+    if (event->modifiers().testFlag(Qt::ShiftModifier))
+    {
+      next.setWidth(qBound(kMinimumSelection, next.width() + dx, desktopRect_.right() - next.left() + 1));
+      next.setHeight(qBound(kMinimumSelection, next.height() + dy, desktopRect_.bottom() - next.top() + 1));
+    }
+    else
+    {
+      next.moveLeft(qBound(desktopRect_.left(), next.left() + dx, desktopRect_.right() - next.width() + 1));
+      next.moveTop(qBound(desktopRect_.top(), next.top() + dy, desktopRect_.bottom() - next.height() + 1));
+    }
+    setSelection(next);
+    event->accept();
+    return;
+  }
   if (event->key() == Qt::Key_Escape)
   {
     cancel();

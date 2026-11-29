@@ -120,7 +120,7 @@ int main(int argc, char* argv[])
   parser.addOption(languageOption);
 
   parser.addPositionalArgument(QStringLiteral("script"),
-                               QStringLiteral("Script (.py) or .sikuli folder to open."));
+                               QStringLiteral("Script (.py) or VisiPilot project folder (.vpt) to open."));
 
   parser.process(app);
 

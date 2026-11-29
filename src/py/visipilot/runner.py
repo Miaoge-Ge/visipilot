@@ -4,7 +4,8 @@ Usage::
 
     python -m visipilot.runner [--log-file PATH] [--verbose|--quiet] script.py [args...]
 
-A ``name.sikuli`` directory runs its ``name.py`` entry.
+A ``name.vpt`` directory runs ``name.py``, falling back to ``main.py``.
+A .vpt project runs its manifest entry.
 The script runs in its own directory (that directory is prepended to
 ``sys.path`` so ``find("button.png")`` and sibling imports resolve), with
 ``sys.argv`` rewritten to the script and its arguments. The public ``visipilot``
@@ -27,6 +28,8 @@ from __future__ import annotations
 
 import datetime as _datetime
 import os
+from pathlib import Path
+from .project import entry_for, resource_root
 import runpy
 import sys
 import traceback
@@ -101,11 +104,11 @@ def run(
     """Execute one script file and return the process exit code."""
     script = os.path.abspath(path)
     if os.path.isdir(script):
-        stem, extension = os.path.splitext(os.path.basename(script))
-        if extension.lower() != ".sikuli":
-            print(f"visipilot.runner: expected a script or .sikuli bundle: {script}", file=sys.stderr)
+        try:
+            script = str(entry_for(Path(script)))
+        except (OSError, ValueError, RuntimeError) as error:
+            print(f"visipilot.runner: {error}", file=sys.stderr)
             return 2
-        script = os.path.join(script, stem + ".py")
     if not os.path.isfile(script):
         print(f"visipilot.runner: no such script: {script}", file=sys.stderr)
         return 2
@@ -114,7 +117,7 @@ def run(
     if log_path and os.path.exists(log_path) and os.path.samefile(log_path, script):
         print(f"visipilot.runner: log file is the input script: {script}", file=sys.stderr)
         return 2
-    directory = os.path.dirname(script)
+    directory = str(resource_root(Path(script)))
     saved_cwd = os.getcwd()
     log = _RunLog(log_path)
     if log.path:
@@ -135,7 +138,8 @@ def run(
         print(f"{RUN_PREFIX}{script}", flush=True)
 
     saved_path = sys.path
-    sys.path = [directory, *(entry for entry in saved_path if entry != directory)]
+    search = list(dict.fromkeys([os.path.dirname(script), directory]))
+    sys.path = search + [entry for entry in saved_path if entry not in search]
 
     saved_argv = sys.argv
     sys.argv = [script, *(argv or [])]
@@ -207,7 +211,7 @@ def main(argv: list[str] | None = None) -> int:
         if item in ("-h", "--help"):
             print(
                 "usage: python -m visipilot.runner [--log-file PATH] "
-                "[--verbose|--quiet] <script.py|bundle.sikuli> [args...]"
+                "[--verbose|--quiet] <script.py|bundle.vpt|project.vpt> [args...]"
             )
             return 0
         if item == "--log-file":
@@ -235,7 +239,7 @@ def main(argv: list[str] | None = None) -> int:
     if index >= len(args):
         print(
             "usage: python -m visipilot.runner [--log-file PATH] "
-            "[--verbose|--quiet] <script.py|bundle.sikuli> [args...]",
+            "[--verbose|--quiet] <script.py|bundle.vpt|project.vpt> [args...]",
             file=sys.stderr,
         )
         return 2

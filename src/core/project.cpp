@@ -5,6 +5,9 @@
 
 #include "core/project.h"
 
+#include <algorithm>
+#include <fstream>
+#include <nlohmann/json.hpp>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -29,6 +32,69 @@ std::string not_found_detail(std::string_view image_name)
 }
 
 } // namespace
+
+Result<std::filesystem::path> resolve_script_entry(const std::filesystem::path& path)
+{
+  namespace fs = std::filesystem;
+  std::error_code error;
+  if (fs::is_regular_file(path, error))
+  {
+    return path;
+  }
+  if (!fs::is_directory(path, error))
+  {
+    return Error{ErrorCode::ScriptError, "script not found: " + to_utf8(path)};
+  }
+
+  // Resolve '.' and trailing separators before deriving the bundle's basename.
+  auto directory = fs::absolute(path, error).lexically_normal();
+  if (error)
+  {
+    return Error{ErrorCode::ScriptError, "cannot resolve project directory: " + to_utf8(path)};
+  }
+  if (!directory.has_filename())
+  {
+    directory = directory.parent_path();
+  }
+  std::string suffix = to_utf8(directory.extension());
+  for (char& ch : suffix)
+  {
+    if (ch >= 'A' && ch <= 'Z')
+    {
+      ch = static_cast<char>(ch - 'A' + 'a');
+    }
+  }
+  if (suffix != ".vpt")
+  {
+    return Error{ErrorCode::ScriptError, "expected a .vpt project: " + to_utf8(path)};
+  }
+  const auto manifest = directory / "visipilot.json";
+  const auto contained = [&](const fs::path& candidate) {
+    const auto relative = fs::relative(candidate, directory, error);
+    return !error && !relative.empty() && *relative.begin() != ".." && !relative.has_root_path();
+  };
+  fs::path entry = directory / (directory.stem() += ".py");
+  if (fs::exists(manifest) || fs::is_symlink(manifest))
+  {
+    if (!contained(manifest)) return Error{ErrorCode::ScriptError, "manifest outside project"};
+    std::ifstream stream(manifest);
+    const auto json = nlohmann::json::parse(stream, nullptr, false);
+    if (!json.is_object() || !json.contains("entry") || !json["entry"].is_string())
+      return Error{ErrorCode::ScriptError, "visipilot.json requires an entry string"};
+    const auto text = json["entry"].get<std::string>();
+    const fs::path relative(std::u8string(text.begin(), text.end()));
+    auto extension = relative.extension().wstring();
+    for (auto& c : extension) if (c >= L'A' && c <= L'Z') c += L'a' - L'A';
+    if (relative.has_root_path() || extension != L".py" ||
+        std::find(relative.begin(), relative.end(), fs::path("..")) != relative.end())
+      return Error{ErrorCode::ScriptError, "invalid Python entry in visipilot.json"};
+    entry = directory / relative;
+  }
+  else if (!fs::is_regular_file(entry, error)) entry = directory / "main.py";
+  if (!contained(entry) || !fs::is_regular_file(entry, error))
+    return Error{ErrorCode::ScriptError, "invalid or missing project entry: " + to_utf8(entry)};
+  return entry;
+}
 
 Result<Image> resolve_image(const std::filesystem::path& base_dir, std::string_view image_name,
                             const ImagePath& image_path)
@@ -66,7 +132,7 @@ Result<Project> Project::open(const std::filesystem::path& directory, ImagePath 
   std::error_code error;
   if (!std::filesystem::is_directory(directory, error))
   {
-    return Error{ErrorCode::NotFound, "not a .sikuli directory: '" + to_utf8(directory) + "'"};
+    return Error{ErrorCode::NotFound, "not a project directory: '" + to_utf8(directory) + "'"};
   }
   return Project{directory, std::move(image_path)};
 }

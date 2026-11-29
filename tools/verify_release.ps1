@@ -4,8 +4,8 @@
   Verify a packaged VisiPilot release end to end.
 
 .EXAMPLE
-  tools/verify_release.ps1 -Version 0.3.1
-  tools/verify_release.ps1 -Zip dist/0.3.1/visipilot-0.3.1-win64.zip
+  tools/verify_release.ps1 -Version 0.4.0
+  tools/verify_release.ps1 -Zip dist/0.4.0/visipilot-0.4.0-win64.zip
 #>
 [CmdletBinding()]
 param(
@@ -18,7 +18,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 if ([string]::IsNullOrWhiteSpace($Zip))
 {
-  if (-not $Version) { $Version = '0.3.1' }
+  if (-not $Version) { $Version = '0.4.0' }
   $filename = "visipilot-$Version-win64.zip"
   $Zip = @( (Join-Path $root "dist/$Version/$filename"), (Join-Path $root "dist/$filename"),
             (Join-Path $root $filename) ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
@@ -96,16 +96,11 @@ try
     "uninstall.ps1",
     "uninstall.cmd",
     "check_update.ps1",
-    "docs\quickstart.md",
-    "docs\scripting.md",
-    "docs\migration.md",
-    "docs\known-issues.md",
-    "docs\release-checklist.md",
     "examples\hello.py",
     "examples\README.md"
   )
   if ([version]$Version -ge [version]'0.3.1') {
-    $required += @('docs/guides/quickstart.md','docs/reference/known-issues.md','docs/maintenance/release-checklist.md',"docs/releases/$Version.md")
+    $required += @('docs/guides/scripting.md','docs/guides/quickstart.md','docs/reference/known-issues.md','docs/maintenance/release-checklist.md',"docs/releases/$Version.md")
   }
   foreach ($relative in $required)
   {

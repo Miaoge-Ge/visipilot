@@ -243,10 +243,33 @@ def check_project_and_assets() -> None:
         (bundle / "asset.txt").write_text("found", encoding="utf-8")
         (bundle / "example.py").write_text('print(open("asset.txt").read())', encoding="utf-8")
         result = _run(["-m", "visipilot.runner", str(bundle)], directory)
+        assert result.returncode == 2 and ".vpt" in result.stderr, result
+        root = bundle.rename(Path(directory, "example.vpt"))
+        (root / "scripts").mkdir()
+        (root / "scripts" / "entry.py").write_text('print(open("asset.txt").read())', encoding="utf-8")
+        (root / "visipilot.json").write_text('{"entry":"scripts/entry.py"}', encoding="utf-8")
+        result = _run(["-m", "visipilot.runner", str(root)], directory)
         assert result.returncode == 0 and "found" in result.stdout, result
-        (bundle / "example.py").unlink()
-        result = _run(["-m", "visipilot.runner", str(bundle)], directory)
-        assert result.returncode == 2 and "example.py" in result.stderr, result
+
+
+def check_native_project_entry() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        bundle = Path(directory, "演示 项目.VPT")
+        bundle.mkdir()
+        (bundle / "asset.txt").write_text("fallback", encoding="utf-8")
+        named = bundle / "演示 项目.py"
+        fallback = bundle / "main.py"
+        named.write_text('import sys\nprint("named", sys.argv[1])', encoding="utf-8")
+        fallback.write_text('print(open("asset.txt").read())', encoding="utf-8")
+        args = ["-m", "visipilot.runner", str(bundle) + os.sep, "argument"]
+        result = _run(args, directory)
+        assert result.returncode == 0 and result.stdout.splitlines()[-1] == "named argument", result
+        named.unlink()
+        result = _run(args, directory)
+        assert result.returncode == 0 and result.stdout.splitlines()[-1] == "fallback", result
+        fallback.unlink()
+        result = _run(args, directory)
+        assert result.returncode == 2 and named.name in result.stderr and "main.py" in result.stderr, result
 
 
 def check_embedded_state() -> None:
@@ -294,6 +317,7 @@ def check_exit_diagnostics() -> None:
 
 def main() -> int:
     check("project_and_assets", check_project_and_assets)
+    check("native_project_entry", check_native_project_entry)
     check("embedded_state", check_embedded_state)
     check("log_and_script_collision", check_log_path_and_script_collision)
     check("exit_diagnostics", check_exit_diagnostics)

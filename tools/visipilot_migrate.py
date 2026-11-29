@@ -1036,7 +1036,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "paths",
         nargs="+",
         metavar="path",
-        help="a .py file or a directory (*.sikuli) searched recursively for *.py",
+        help="a .py file or a directory searched recursively for *.py",
     )
     return parser
 

@@ -81,6 +81,8 @@ private:
   QString rootPath_;
 };
 
+class WelcomePage;
+
 class MainWindow final : public QMainWindow
 {
   Q_OBJECT
@@ -93,8 +95,10 @@ public:
   // dialog closes (accepted or cancelled).
   void applyPreferences();
 
-  // Opens a .py script or a .sikuli directory on the command line.
+  // Opens a Python script or a project directory (.vpt or .sikuli).
   void openPath(const QString& path);
+  bool createProject(const QString& parent, const QString& name, const QString& templateId,
+                     QString* error);
 
   // Headless runs (--self-test, --screenshot) must not block on the exit
   // confirmation dialog, which would be invisible under the offscreen platform.
@@ -123,9 +127,9 @@ private:
   void newScript();
   void newProject();
   void openScript();
-  void openSikuliFolder();
+  void openProjectFolder();
   void openScriptFile(const QString& path, bool addToRecent = true);
-  void openSikuliFolderPath(const QString& path);
+  void openProjectFolderPath(const QString& path);
   void openRecentFile(const QString& path);
   void saveScript();
   void saveScriptAs();
@@ -173,10 +177,7 @@ private:
   QString lastScriptDir() const;
 
   QTabWidget* tabs_ = nullptr;
-  QWidget* welcomePage_ = nullptr;
-  QLabel* welcomeTitle_ = nullptr;
-  QLabel* welcomeBody_ = nullptr;
-  QLabel* welcomeHint_ = nullptr;
+  WelcomePage* welcomePage_ = nullptr;
   QLabel* readyLabel_ = nullptr;
   QLabel* lastRunLabel_ = nullptr;
   QLabel* hotkeyLabel_ = nullptr;
@@ -193,7 +194,7 @@ private:
   QAction* actionNew_ = nullptr;
   QAction* actionNewProject_ = nullptr;
   QAction* actionOpen_ = nullptr;
-  QAction* actionOpenSikuli_ = nullptr;
+  QAction* actionOpenProjectFolder_ = nullptr;
   QAction* actionSave_ = nullptr;
   QAction* actionSaveAs_ = nullptr;
   QAction* actionExit_ = nullptr;
@@ -205,6 +206,7 @@ private:
   QAction* actionInsertImage_ = nullptr;
   QAction* actionRun_ = nullptr;
   QAction* actionStop_ = nullptr;
+  QAction* actionCheck_ = nullptr;
   QAction* actionCapture_ = nullptr;
   QAction* actionAppWindows_ = nullptr;
   QAction* actionToggleConsole_ = nullptr;

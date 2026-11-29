@@ -42,6 +42,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QScreen>
 #include <QSettings>
 #include <QSlider>
@@ -503,6 +504,23 @@ int runEditorSelfTest(const QString& screenshotPath)
   checks.check(!reopened.document()->isModified(),
                QStringLiteral("reopened document is not modified"));
 
+  {
+    QKeyEvent search(QEvent::KeyPress, Qt::Key_H, Qt::ControlModifier);
+    QApplication::sendEvent(&reopened, &search);
+    auto* query = reopened.findChild<QLineEdit*>("searchQuery");
+    auto* replacement = reopened.findChild<QLineEdit*>("replacementText");
+    auto* all = reopened.findChild<QPushButton*>("replaceAll");
+    checks.check(query && replacement && all, QStringLiteral("replace opens a single search dialog"));
+    if (query && replacement && all)
+    {
+      const auto original = reopened.scriptText();
+      query->setText("click"); replacement->setText("doubleClick"); all->click();
+      checks.check(original != reopened.scriptText() && reopened.imageObjectCount() == 1,
+                   QStringLiteral("replace all changes text and preserves inline images"));
+      reopened.undo();
+      checks.check(reopened.scriptText() == original, QStringLiteral("replace all undoes in one operation"));
+    }
+  }
   const int renamePosition = reopened.firstImagePosition();
   checks.check(
       reopened.renameImageObject(renamePosition, QStringLiteral("图片 目录/重命名 图片.png")),
@@ -777,13 +795,23 @@ int runEditorSelfTest(const QString& screenshotPath)
                  QStringLiteral("dialog no longer shows the explanatory hint paragraph"));
     checks.check(dialog.exactCheck() != nullptr && !dialog.exactCheck()->isChecked(),
                  QStringLiteral("dialog exact checkbox reflects the settings"));
-    checks.check(dialog.algorithmCombo() != nullptr && dialog.algorithmCombo()->count() == 4 &&
-                     dialog.algorithm() == QStringLiteral("auto"),
-                 QStringLiteral("dialog offers the four engine algorithms, auto by default"));
+    checks.check(dialog.algorithmCombo() != nullptr && dialog.algorithmCombo()->count() == 6 &&
+                     dialog.algorithm() == QStringLiteral("sqdiff"),
+                 QStringLiteral("six explicit engine algorithms, pixel difference by default"));
     checks.check(dialog.previewStatusLabel() != nullptr &&
                      !dialog.previewStatusLabel()->text().isEmpty(),
                  QStringLiteral("dialog starts with a preview status message"));
-    checks.check(dialog.settings() == tuned, QStringLiteral("dialog returns the initial settings"));
+    dialog.algorithmCombo()->setCurrentIndex(dialog.algorithmCombo()->findData("edge"));
+    auto configured = dialog.settings();
+    configured.exact = true;
+    Editor roundTrip(&window);
+    roundTrip.setScriptText(InlineImageObject::expressionFor(configured));
+    checks.check(roundTrip.imageObjectCount() == 1 && roundTrip.imageSettingsAt(roundTrip.firstImagePosition()) == configured,
+                 QStringLiteral("algorithm, threshold, offset and exact survive Python round trip"));
+    dialog.algorithmCombo()->setCurrentIndex(0);
+    auto expected = tuned;
+    expected.algorithm = "sqdiff";
+    checks.check(dialog.settings() == expected, QStringLiteral("dialog returns the initial settings"));
   }
 
   // --- Step 24: desktop preview mapping, threshold colours and offset ------
@@ -801,10 +829,18 @@ int runEditorSelfTest(const QString& screenshotPath)
     previewSettings.similarity = 0.70;
     ImageSettingsDialog previewDialog(previewSettings, &window);
     previewDialog.setPreviewForTest(previewImage, previewMatch, 0.93);
-    previewDialog.resize(780, 680);
+    previewDialog.resize(668, 562);
     previewDialog.show();
     QApplication::processEvents();
 
+    const auto* apply = previewDialog.findChild<QPushButton*>("imageApply");
+    const auto* ok = previewDialog.findChild<QPushButton*>("imageOk");
+    const auto* cancel = previewDialog.findChild<QPushButton*>("imageCancel");
+    checks.check(!apply && ok && cancel && ok->x() < cancel->x(),
+                 QStringLiteral("image settings footer is OK, Cancel"));
+    checks.check(!previewDialog.findChild<QLabel*>("imageOffsetHint"), QStringLiteral("no redundant offset hint"));
+    checks.check(qAbs(previewDialog.algorithmCombo()->geometry().center().y() - previewDialog.exactCheck()->geometry().center().y()) < 3,
+                 QStringLiteral("algorithm and exact setting share one row"));
     checks.check(previewDialog.previewWidget() != nullptr,
                  QStringLiteral("image dialog has a preview widget"));
     checks.check(!previewDialog.previewImageRect().isEmpty(),
@@ -904,18 +940,18 @@ int runEditorSelfTest(const QString& screenshotPath)
                  QStringLiteral("no-match hint asks to lower the similarity first"));
     checks.check(
         previewDialog.previewStatusLabel()->text().contains(localized(Text::PreviewNoMatch)) &&
-            previewDialog.previewStatusLabel()->text().contains(QStringLiteral("0.00")),
-        QStringLiteral("no match shows the localized not-found text and 0.00 score"));
+            !previewDialog.previewStatusLabel()->text().contains(QStringLiteral("0.00")),
+        QStringLiteral("no match shows the localized not-found text without duplicating the score"));
 
     // Algorithm changes re-run the CLI. A missing engine must degrade to an
     // error message instead of crashing or closing the dialog.
     previewDialog.setPreviewForTest(previewImage, previewMatch, 0.93);
     previewDialog.setPreviewContext(firstImage, previewDialog.pathEdit()->text(),
                                     QStringLiteral("C:/visipilot-missing/visipilot.exe"));
-    previewDialog.algorithmCombo()->setCurrentIndex(1);
+    previewDialog.algorithmCombo()->setCurrentIndex(previewDialog.algorithmCombo()->findData("edge"));
     QApplication::processEvents();
-    checks.check(previewDialog.algorithm() == QStringLiteral("sqdiff"),
-                 QStringLiteral("algorithm combo switches to sqdiff"));
+    checks.check(previewDialog.algorithm() == QStringLiteral("edge"),
+                 QStringLiteral("algorithm combo switches to edge"));
     checks.check(
         previewDialog.previewStatusLabel()->text().contains(QStringLiteral("VISIPILOT_ENGINE")),
         QStringLiteral("algorithm switch reports the missing engine"));
@@ -994,6 +1030,9 @@ int runEditorSelfTest(const QString& screenshotPath)
                                           imageDialog->similaritySlider()->isEnabled() &&
                                           imageDialog->previewWidget() != nullptr;
                          engineStatus = imageDialog->previewStatusLabel()->text();
+                          imageDialog->offsetXSpin()->setValue(12);
+                          if (auto* apply = imageDialog->findChild<QPushButton*>("imageApply")) apply->click();
+                          imageDialog->offsetXSpin()->setValue(27);
                          poll.stop();
                          imageDialog->reject();
                          return;
@@ -1021,6 +1060,8 @@ int runEditorSelfTest(const QString& screenshotPath)
 
     checks.check(imageDialogSeen,
                  QStringLiteral("double click opens the image settings dialog without an engine"));
+    checks.check(previewEditor->imageSettingsAt(previewEditor->firstImagePosition()).offsetX == 0,
+                 QStringLiteral("cancel discards draft offset"));
     checks.check(hostWasHidden,
                  QStringLiteral("double click hides the top-level window while previewing"));
     checks.check(fieldsEditable,
@@ -1656,23 +1697,34 @@ int runWindowSelfTest()
                    QStringLiteral("finishing a script restores the IDE"));
     }
 
-    // Opening a .sikuli folder opens its top-level scripts as tabs, with the
-    // folder-named entry script first.
     const QDir projectRoot(temporary.path());
-    const QString projectDirectory = projectRoot.filePath(QStringLiteral("演示.sikuli"));
-    checks.check(QDir().mkpath(projectDirectory), QStringLiteral(".sikuli folder created"));
-    checks.check(writeTextFile(QDir(projectDirectory).filePath(QStringLiteral("演示.py")),
-                               QStringLiteral("print(\"entry\")\n")),
-                 QStringLiteral("entry script written"));
-    checks.check(writeTextFile(QDir(projectDirectory).filePath(QStringLiteral("辅助.py")),
-                               QStringLiteral("print(\"helper\")\n")),
-                 QStringLiteral("helper script written"));
-    window.openPath(projectDirectory);
-    QApplication::processEvents();
     auto* tabs = window.findChild<QTabWidget*>(QStringLiteral("mainTabs"));
-    checks.check(tabs != nullptr && tabs->count() >= 3,
-                 QStringLiteral("opening a .sikuli folder adds scripts as tabs"));
-
+    const auto activeFile = [tabs]() -> QString
+    {
+      auto* editor = tabs != nullptr ? qobject_cast<Editor*>(tabs->currentWidget()) : nullptr;
+      return editor != nullptr ? editor->filePath() : QString();
+    };
+    QString projectError;
+    const QString name = QStringLiteral("演示.tools");
+    const QDir native(projectRoot.filePath(name + QStringLiteral(".vpt")));
+    checks.check(window.createProject(projectRoot.path(), name, QStringLiteral("blank"), &projectError),
+                 QStringLiteral("new projects default to a .vpt folder"));
+    const QString mainPath = native.filePath(QStringLiteral("main.py"));
+    const QString namedPath = native.filePath(name + QStringLiteral(".py"));
+    checks.check(QFileInfo(mainPath).isFile() && activeFile() == mainPath,
+                 QStringLiteral("new .vpt project opens its generated main.py"));
+    checks.check(writeTextFile(native.filePath(QStringLiteral("a_helper.py")), QStringLiteral("pass\n")),
+                 QStringLiteral(".vpt helper created"));
+    window.openPath(native.path());
+    checks.check(activeFile() == mainPath, QStringLiteral(".vpt falls back to main.py before helpers"));
+    checks.check(writeTextFile(namedPath, QStringLiteral("pass\n")),
+                 QStringLiteral(".vpt named entry created"));
+    window.openPath(native.path());
+    checks.check(activeFile() == mainPath, QStringLiteral("manifest entry wins over folder-named script"));
+    checks.check(window.createProject(projectRoot.path(), QStringLiteral("Explicit.VPT"),
+                                      QStringLiteral("blank"), &projectError) &&
+                     activeFile() == projectRoot.filePath(QStringLiteral("Explicit.VPT/main.py")),
+                 QStringLiteral("explicit .vpt suffix is accepted without duplication"));
     window.close();
   }
   QCoreApplication::setApplicationName(previousApplicationName);
@@ -1916,6 +1968,16 @@ int runOverlaySelfTest()
                QStringLiteral("overlay clamps the selection to the negative-origin union"));
   overlay.setSelection(QRect(-100, 100, 300, 100));
 
+  {
+    const QRect original = overlay.selection();
+    QKeyEvent move(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier);
+    QApplication::sendEvent(&overlay, &move);
+    checks.check(overlay.selection() == original.translated(1, 0), QStringLiteral("arrow nudges frozen selection"));
+    QKeyEvent resize(QEvent::KeyPress, Qt::Key_Down, Qt::ShiftModifier | Qt::ControlModifier);
+    QApplication::sendEvent(&overlay, &resize);
+    checks.check(overlay.selection().height() == original.height() + 10, QStringLiteral("coarse keyboard resize"));
+    overlay.setSelection(original);
+  }
   overlay.resize(CaptureOverlay::unionOfGeometries({leftGrab.geometry, rightGrab.geometry}).size());
   const QImage preview = overlay.grab().toImage();
   const qreal previewScale = preview.devicePixelRatio();

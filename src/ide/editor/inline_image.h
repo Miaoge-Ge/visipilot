@@ -58,6 +58,8 @@ inline constexpr int kInlineImageOffsetXProperty = QTextFormat::UserProperty + 0
 inline constexpr int kInlineImageOffsetYProperty = QTextFormat::UserProperty + 0x0C04;
 inline constexpr int kInlineImageExactProperty = QTextFormat::UserProperty + 0x0C05;
 
+inline constexpr int kInlineImageAlgorithmProperty = QTextFormat::UserProperty + 0x0C06;
+
 // Defaults and dialog ranges for the Pattern tuning. The defaults serialize as
 // a bare quoted path so existing scripts and tests stay byte-compatible.
 inline constexpr double kDefaultImageSimilarity = 0.70;
@@ -73,6 +75,7 @@ struct ImageSettings
   int offsetX = 0;
   int offsetY = 0;
   bool exact = false;
+  QString algorithm = QStringLiteral("auto");
 
   bool isDefault() const;
 };
@@ -122,7 +125,7 @@ QString locateEngineExecutable();
 // normal "not found" answer, not a failure.
 EngineMatch runEngineFind(const QString& executable, const QString& targetImage,
                           const QString& sourceImage, const QString& algorithm,
-                          int timeoutMs = 5000, QString* errorMessage = nullptr);
+                          int timeoutMs = 5000, QString* errorMessage = nullptr, bool exact = false);
 
 // CLI spellings, in dialog order.
 QStringList engineAlgorithms();
@@ -281,12 +284,9 @@ private:
   void requeryAlgorithm();
   void applyPreviewClick(const QPoint& desktopPoint);
   void updateOffsetLabels();
-  void applyCurrentSettings();
   QRect imageRectToDesktop(const QRect& rect) const;
   QString targetPathForQuery() const;
 
-signals:
-  void applied(const ImageSettings& settings);
 
 private:
   QLineEdit* pathEdit_ = nullptr;
@@ -304,7 +304,6 @@ private:
   QLabel* previewStatusLabel_ = nullptr;
   QLabel* clickInfoLabel_ = nullptr;
   QLabel* previewScoreLabel_ = nullptr;
-  QDialogButtonBox* buttons_ = nullptr;
 
   QImage previewImage_;
   QRect previewDesktopRect_;

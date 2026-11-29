@@ -1,9 +1,21 @@
 # VisiPilot 项目
 
-一个项目就是一个目录：
+0.4.0 预览版使用 `.vpt` 工程目录。单个 Python 文件仍可独立编辑和运行。
+
+```powershell
+visipilot init 登录测试.vpt
+visipilot check 登录测试.vpt --json
+visipilot run 登录测试.vpt
+```
+
+`visipilot.json` 的 `entry` 指定工程内的相对 Python 路径，例如 `scripts/login.py`。有清单时以它为准，无清单时先查找同名脚本，再查找 `main.py`。脚本在工程根目录运行，可以通过 `images/按钮.png` 引用素材。打开工程会聚焦入口，其余脚本可从文件树打开。
+
+在 IDE 选择 **工具 → 检查工程**，可检查已保存脚本的语法、定位常见视觉 API 中直接写出的缺失图片，并查看未发现静态引用的素材。动态生成的图片路径需要由作者核对。列表支持复制及重新检查。
+
+模板项目的目录结构如下。
 
 ```text
-MyProject/
+MyProject.vpt/
   main.py
   visipilot.json
   README.md
@@ -17,9 +29,9 @@ MyProject/
 
 ```powershell
 visipilot templates
-visipilot init MyProject
-visipilot init MyProject --name "My Project" --template login
-visipilot init MyProject --json
+visipilot init MyProject.vpt
+visipilot init MyProject.vpt --name "My Project" --template login
+visipilot init MyProject.vpt --json
 ```
 
 模板：

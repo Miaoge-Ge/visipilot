@@ -65,7 +65,7 @@ QString Translator::text(Text key) const
   case Text::NewProjectTitle:
     return pick(zh, "新建项目", "New Project");
   case Text::NewProjectName:
-    return pick(zh, "项目名称", "Project name");
+    return pick(zh, "项目名称（自动添加 .vpt）", "Project name (.vpt is added automatically)");
   case Text::NewProjectTemplate:
     return pick(zh, "模板", "Template");
   case Text::ActionOpen:
@@ -257,18 +257,23 @@ QString Translator::text(Text key) const
     return pick(zh, "（无）", "(None)");
   case Text::ClearRecentFiles:
     return pick(zh, "清除最近文件", "Clear Recent Files");
-  case Text::ActionOpenSikuli:
-    return pick(zh, "打开 .sikuli 目录(&K)…", "Open .sikuli &Folder…");
+  case Text::ActionOpenProjectFolder:
+    return pick(zh, "打开工程目录(&K)（.vpt）…", "Open Project &Folder (.vpt)…");
   case Text::ActionInsertImage:
     return pick(zh, "插入图片(&I)…", "&Insert Image…");
   case Text::ActionCaptureInsert:
     return pick(zh, "截图并插入(&C)", "&Capture and Insert");
   case Text::ActionToggleConsole:
     return pick(zh, "控制台(&C)", "&Console");
-  case Text::OpenSikuliTitle:
-    return pick(zh, "打开 .sikuli 目录", "Open .sikuli Folder");
-  case Text::OpenSikuliEmpty:
+  case Text::OpenProjectFolderTitle:
+    return pick(zh, "打开工程目录（.vpt）", "Open Project Folder (.vpt)");
+  case Text::OpenProjectFolderEmpty:
     return pick(zh, "该目录中没有 .py 脚本。", "This folder contains no .py scripts.");
+  case Text::ProjectEntryMissing:
+    return pick(zh, "请检查 visipilot.json 中的 entry 是否指向工程内的 Python 脚本。没有清单时使用同名脚本或 main.py。",
+                "Check that the manifest entry refers to a Python file inside the project. Without a manifest, use the folder-named script or main.py.");
+  case Text::ProjectNameInvalid:
+    return pick(zh, "请输入不含路径的工程名称。", "Enter a project name without a path.");
   case Text::InsertImageTitle:
     return pick(zh, "插入图片", "Insert Image");
   case Text::ImageFilter:
@@ -456,8 +461,8 @@ QString Translator::text(Text key) const
   case Text::ScreenshotCanceled:
     return pick(zh, "已取消截图", "Screenshot canceled");
   case Text::OverlayHint:
-    return pick(zh, "拖动选择截图区域 · Esc / 右键取消 · Enter 确认",
-                "Drag to select · Esc / right-click cancels · Enter confirms");
+    return pick(zh, "拖选截图 · Shift 拖选后微调：方向键移动，Shift+方向键改大小，Enter 确认，Esc 取消",
+                "Drag to capture · Shift-drag to adjust: arrows move, Shift+arrows resize, Enter saves, Esc cancels");
   case Text::OverlaySizeFmt:
     return pick(zh, "%1 × %2", "%1 × %2");
   case Text::OverlayNoScreens:

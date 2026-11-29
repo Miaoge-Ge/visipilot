@@ -1221,6 +1221,30 @@ TEST_CASE("Project: name, script_dir and open validation", "[project]")
   CHECK(Project::open(temp.path() / "missing.sikuli").error().code == ErrorCode::NotFound);
 }
 
+TEST_CASE("Project: native and legacy script entry resolution", "[project]")
+{
+  TempDir temp;
+  const auto bundle = temp.path() / "demo.case.VPT";
+  REQUIRE(fs::create_directory(bundle));
+  const auto named = bundle / "demo.case.py";
+  const auto fallback = bundle / "main.py";
+  std::ofstream(fallback) << "pass\n";
+  REQUIRE(visipilot::resolve_script_entry(bundle).value() == fallback);
+  std::ofstream(named) << "pass\n";
+  CHECK(visipilot::resolve_script_entry(bundle / "").value() == named);
+  CHECK(visipilot::resolve_script_entry(fallback).value() == fallback);
+
+  const auto legacy = temp.path() / "compat.sikuli";
+  REQUIRE(fs::create_directory(legacy));
+  std::ofstream(legacy / "main.py") << "pass\n";
+  CHECK_FALSE(visipilot::resolve_script_entry(legacy).has_value());
+  std::ofstream(legacy / "compat.py") << "pass\n";
+  CHECK_FALSE(visipilot::resolve_script_entry(legacy).has_value());
+  std::ofstream(bundle / "visipilot.json") << R"({"entry":"main.py"})";
+  CHECK(visipilot::resolve_script_entry(bundle).value() == fallback);
+  CHECK_FALSE(visipilot::resolve_script_entry(temp.path()).has_value());
+}
+
 TEST_CASE("Project: resolve prefers the script directory over ImagePath", "[project]")
 {
   TempDir temp;

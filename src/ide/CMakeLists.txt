@@ -12,6 +12,10 @@ qt_standard_project_setup()
 qt_add_executable(visipilot_ide
   main.cpp
   mainwindow.h
+  project_diagnostics.h
+  project_diagnostics.cpp
+  welcome_page.cpp
+  welcome_page.h
   mainwindow.cpp
   preferences.h
   preferences.cpp

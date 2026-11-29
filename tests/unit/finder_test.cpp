@@ -618,7 +618,7 @@ TEST_CASE("MatchAlgorithm: names and parsing are stable and case-insensitive",
   CHECK(visipilot::to_string(MatchAlgorithm::sqdiff_normed) == "sqdiff");
   CHECK(visipilot::to_string(MatchAlgorithm::ccorr_normed) == "ccorr");
   CHECK(visipilot::to_string(MatchAlgorithm::ccoeff_normed) == "ccoeff");
-  CHECK(visipilot::k_all_match_algorithms.size() == 4);
+  CHECK(visipilot::k_all_match_algorithms.size() == 7);
 
   const std::vector<std::pair<std::string_view, MatchAlgorithm>> cases{
       {"auto", MatchAlgorithm::automatic},
@@ -786,4 +786,29 @@ TEST_CASE("Finder: an unknown algorithm enum value is InvalidArgument", "[finder
   // 非法枚举既不能走多尺度，也不能回退到 automatic/CCOEFF。
   require_error(finder.find(pattern), ErrorCode::InvalidArgument);
   require_error(finder.find_all(pattern), ErrorCode::InvalidArgument);
+}
+
+TEST_CASE("Finder: chroma distinguishes button states and edge tolerates reversed contrast", "[finder][algorithm]")
+{
+  cv::Mat red(30, 40, CV_8UC3, cv::Scalar(34, 34, 34));
+  cv::rectangle(red, {6, 5, 20, 12}, cv::Scalar(30, 40, 220), cv::FILLED);
+  cv::Mat blue = red.clone();
+  cv::rectangle(blue, {6, 5, 20, 12}, cv::Scalar(220, 40, 30), cv::FILLED);
+  auto canvas = make_background(180, 100);
+  place(canvas, blue, 10, 8);
+  place(canvas, red, 110, 48);
+  Finder colored(make_image(canvas));
+  auto match = colored.find(make_pattern(red, 0.90).with_algorithm(MatchAlgorithm::chroma));
+  REQUIRE(match);
+  CHECK(match.value().front().rect == Rect{110, 48, 40, 30});
+
+  cv::Mat reversed;
+  cv::bitwise_not(red, reversed);
+  cv::Mat dark(100, 180, CV_8UC3, cv::Scalar(221, 221, 221));
+  cv::circle(dark, {30, 30}, 9, cv::Scalar(50, 50, 50), cv::FILLED);
+  place(dark, reversed, 110, 48);
+  Finder contours(make_image(dark));
+  match = contours.find(make_pattern(red, 0.90).with_algorithm(MatchAlgorithm::edge));
+  REQUIRE(match);
+  CHECK(match.value().front().rect == Rect{110, 48, 40, 30});
 }

@@ -75,14 +75,14 @@ bool similarityIsDefault(double similarity)
 
 bool ImageSettings::isDefault() const
 {
-  return similarityIsDefault(similarity) && offsetX == 0 && offsetY == 0 && !exact;
+  return similarityIsDefault(similarity) && offsetX == 0 && offsetY == 0 && !exact && algorithm == QStringLiteral("auto");
 }
 
 bool operator==(const ImageSettings& left, const ImageSettings& right)
 {
   return left.path == right.path && qAbs(left.similarity - right.similarity) < 1e-9 &&
          left.offsetX == right.offsetX && left.offsetY == right.offsetY &&
-         left.exact == right.exact;
+         left.exact == right.exact && left.algorithm == right.algorithm;
 }
 
 bool operator!=(const ImageSettings& left, const ImageSettings& right)
@@ -101,8 +101,8 @@ bool DesktopPreview::isValid() const
 
 QStringList engineAlgorithms()
 {
-  return {QStringLiteral("auto"), QStringLiteral("sqdiff"), QStringLiteral("ccorr"),
-          QStringLiteral("ccoeff")};
+  return {QStringLiteral("sqdiff"), QStringLiteral("ccorr"), QStringLiteral("ccoeff"),
+          QStringLiteral("gray"), QStringLiteral("edge"), QStringLiteral("chroma")};
 }
 
 DesktopPreview previewFromImage(const QImage& image, const QRect& desktopRect)
@@ -237,7 +237,7 @@ QString locateEngineExecutable()
 
 EngineMatch runEngineFind(const QString& executable, const QString& targetImage,
                           const QString& sourceImage, const QString& algorithm, int timeoutMs,
-                          QString* errorMessage)
+                          QString* errorMessage, bool exact)
 {
   EngineMatch match;
   const auto fail = [&match, errorMessage](const QString& error)
@@ -269,15 +269,17 @@ EngineMatch runEngineFind(const QString& executable, const QString& targetImage,
   }
 
   const QString normalizedAlgorithm =
-      engineAlgorithms().contains(algorithm) ? algorithm : QStringLiteral("auto");
+      engineAlgorithms().contains(algorithm) ? algorithm : QStringLiteral("sqdiff");
 
   QProcess process;
   process.setProgram(executableInfo.absoluteFilePath());
   process.setWorkingDirectory(executableInfo.absolutePath());
-  process.setArguments({QStringLiteral("find"), QStringLiteral("--image"), targetImage,
+  QStringList arguments{QStringLiteral("find"), QStringLiteral("--image"), targetImage,
                         QStringLiteral("--source"), sourceImage, QStringLiteral("--similarity"),
-                        QStringLiteral("0.01"), QStringLiteral("--algorithm"), normalizedAlgorithm,
-                        QStringLiteral("--json")});
+                        QStringLiteral("0"), QStringLiteral("--algorithm"), normalizedAlgorithm,
+                        QStringLiteral("--json")};
+  if (exact) arguments.append(QStringLiteral("--exact"));
+  process.setArguments(arguments);
   process.start();
   if (!process.waitForStarted(3000))
   {
@@ -337,7 +339,7 @@ EngineMatch runEngineFind(const QString& executable, const QString& targetImage,
 ImagePreviewWidget::ImagePreviewWidget(QWidget* parent) : QWidget(parent)
 {
   setObjectName(QStringLiteral("imagePreview"));
-  setMinimumSize(480, 300);
+  setMinimumSize(360, 210);
   setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
   setCursor(Qt::CrossCursor);
   setFocusPolicy(Qt::StrongFocus);
@@ -487,6 +489,7 @@ void ImagePreviewWidget::paintEvent(QPaintEvent* event)
     return;
   }
 
+  painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
   painter.drawImage(imageRectValue, image_);
 
   if (!found_)
@@ -611,6 +614,8 @@ ImageSettings InlineImageObject::settingsFromFormat(const QTextCharFormat& forma
   {
     settings.offsetY = offsetY.toInt();
   }
+  const auto key = format.property(kInlineImageAlgorithmProperty).toString();
+  if (engineAlgorithms().contains(key)) settings.algorithm = key;
   settings.exact = format.property(kInlineImageExactProperty).toBool();
   return settings;
 }
@@ -622,6 +627,7 @@ void InlineImageObject::applyToFormat(QTextCharFormat& format, const ImageSettin
   format.setProperty(kInlineImageSimilarityProperty, settings.similarity);
   format.setProperty(kInlineImageOffsetXProperty, settings.offsetX);
   format.setProperty(kInlineImageOffsetYProperty, settings.offsetY);
+  format.setProperty(kInlineImageAlgorithmProperty, settings.algorithm);
   format.setProperty(kInlineImageExactProperty, settings.exact);
 }
 
@@ -641,6 +647,8 @@ QString InlineImageObject::expressionFor(const ImageSettings& settings)
   }
 
   QString expression = QStringLiteral("Pattern(") + quotedPath(settings.path) + QLatin1Char(')');
+  if (settings.algorithm != QStringLiteral("auto"))
+    expression += QStringLiteral(".algorithm(") + quotedPath(settings.algorithm) + QLatin1Char(')');
   if (!similarityIsDefault(settings.similarity))
   {
     expression += QStringLiteral(".similar(") + QString::number(settings.similarity, 'f', 2) +
@@ -811,7 +819,7 @@ ImageSettingsDialog::ImageSettingsDialog(const ImageSettings& settings, QWidget*
 {
   setObjectName(QStringLiteral("imageSettingsDialog"));
   setWindowTitle(localized(Text::ImageSettingsTitle));
-  setMinimumSize(900, 760);
+  resize(668, 562);
   setSizeGripEnabled(true);
   offsetX_ = qBound(kMinImageOffset, settings.offsetX, kMaxImageOffset);
   offsetY_ = qBound(kMinImageOffset, settings.offsetY, kMaxImageOffset);
@@ -839,15 +847,24 @@ ImageSettingsDialog::ImageSettingsDialog(const ImageSettings& settings, QWidget*
   const QStringList algorithms = engineAlgorithms();
   for (const QString& key : algorithms)
   {
-    algorithmCombo_->addItem(localized(algorithmText(key)), key);
+    const bool zh = Translator::instance().language() == Lang::Chinese;
+    QString label;
+    if (key == "gray") label = zh ? "灰度结构 (gray)" : "Grayscale structure (gray)";
+    else if (key == "edge") label = zh ? "边缘轮廓 (edge)" : "Edge contours (edge)";
+    else if (key == "chroma") label = zh ? "Lab 色度 (chroma)" : "Lab chroma (chroma)";
+    else label = localized(algorithmText(key));
+    algorithmCombo_->addItem(label, key);
   }
-  algorithmCombo_->setCurrentIndex(0);
-  form->addRow(localized(Text::PreviewAlgorithm), algorithmCombo_);
+  algorithmCombo_->setCurrentIndex(qMax(0, algorithmCombo_->findData(settings.algorithm)));
+  auto* algorithmRow = new QHBoxLayout();
+  algorithmRow->addWidget(algorithmCombo_);
 
   exactCheck_ = new QCheckBox(localized(Text::ImageSettingsExact), this);
   exactCheck_->setObjectName(QStringLiteral("imageExactCheck"));
   exactCheck_->setChecked(settings.exact);
-  form->addRow(QString(), exactCheck_);
+  algorithmRow->addWidget(exactCheck_);
+  algorithmRow->addStretch();
+  form->addRow(localized(Text::PreviewAlgorithm), algorithmRow);
   layout->addLayout(form);
 
   tabs_ = new QTabWidget(this);
@@ -862,7 +879,7 @@ ImageSettingsDialog::ImageSettingsDialog(const ImageSettings& settings, QWidget*
 
   preview_ = new ImagePreviewWidget(previewTab);
   preview_->setObjectName(QStringLiteral("imagePreview"));
-  preview_->setMinimumHeight(420);
+  preview_->setMinimumHeight(240);
   previewLayout->addWidget(preview_, 1);
 
   previewStatusLabel_ = new QLabel(previewTab);
@@ -903,13 +920,16 @@ ImageSettingsDialog::ImageSettingsDialog(const ImageSettings& settings, QWidget*
   previewScoreLabel_->setObjectName(QStringLiteral("imagePreviewScore"));
   previewScoreLabel_->setMinimumWidth(100);
   previewScoreLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+  const bool zh = Translator::instance().language() == Lang::Chinese;
+  similarityRow->addWidget(new QLabel(zh ? QStringLiteral("匹配阈值") : QStringLiteral("Match threshold"), previewTab));
   similarityRow->addWidget(similaritySlider_, 1);
   similarityRow->addWidget(similarityValueLabel_);
-  similarityRow->addWidget(previewScoreLabel_);
+
 
   previewLayout->addWidget(previewStatusLabel_);
   previewLayout->addLayout(similarityRow);
-  previewLayout->addWidget(clickInfoLabel_);
+  previewScoreLabel_->setAlignment(Qt::AlignLeft);
+  previewLayout->addWidget(previewScoreLabel_);
   tabs_->addTab(previewTab, localized(Text::ImageSettingsMatchTab));
 
   // --- Target offset tab -------------------------------------------------
@@ -920,7 +940,7 @@ ImageSettingsDialog::ImageSettingsDialog(const ImageSettings& settings, QWidget*
 
   offsetPreview_ = new ImagePreviewWidget(offsetTab);
   offsetPreview_->setObjectName(QStringLiteral("imageOffsetPreview"));
-  offsetPreview_->setMinimumHeight(360);
+  offsetPreview_->setMinimumHeight(240);
   offsetLayout->addWidget(offsetPreview_, 1);
 
   auto* offsetRow = new QHBoxLayout();
@@ -942,11 +962,12 @@ ImageSettingsDialog::ImageSettingsDialog(const ImageSettings& settings, QWidget*
   offsetRow->addWidget(offsetYSpin_);
   offsetRow->addStretch(1);
   offsetLayout->addLayout(offsetRow);
+  offsetLayout->addWidget(clickInfoLabel_);
 
-  auto* offsetHint = new QLabel(localized(Text::ImageSettingsOffsetHint), offsetTab);
-  offsetHint->setObjectName(QStringLiteral("imageOffsetHint"));
-  offsetHint->setWordWrap(true);
-  offsetLayout->addWidget(offsetHint);
+  auto* center = new QPushButton(Translator::instance().language() == Lang::Chinese ? QStringLiteral("偏移归零") : QStringLiteral("Reset offset"), offsetTab);
+  center->setObjectName(QStringLiteral("imageResetOffset"));
+  offsetRow->addWidget(center);
+  connect(center, &QPushButton::clicked, this, [this] { offsetXSpin_->setValue(0); offsetYSpin_->setValue(0); });
 
   // Kept for the existing self-test contract; the spin boxes are the visible
   // editors now, so the labels are only the programmatic mirror.
@@ -960,34 +981,17 @@ ImageSettingsDialog::ImageSettingsDialog(const ImageSettings& settings, QWidget*
   offsetLayout->addWidget(offsetYLabel_);
   tabs_->addTab(offsetTab, localized(Text::ImageSettingsOffsetTab));
 
-  auto* buttons = new QDialogButtonBox(
-      QDialogButtonBox::Ok | QDialogButtonBox::Apply | QDialogButtonBox::Cancel, this);
-  buttons_ = buttons;
-  if (auto* ok = buttons->button(QDialogButtonBox::Ok))
-  {
-    ok->setText(localized(Text::PrefsOk));
-  }
-  if (auto* apply = buttons->button(QDialogButtonBox::Apply))
-  {
-    apply->setText(localized(Text::ImageSettingsApply));
-  }
-  if (auto* cancel = buttons->button(QDialogButtonBox::Cancel))
-  {
-    cancel->setText(localized(Text::PrefsCancel));
-  }
-  connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
-  connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-  connect(buttons, &QDialogButtonBox::clicked, this,
-          [this](QAbstractButton* button)
-          {
-            if (buttons_ != nullptr && button == buttons_->button(QDialogButtonBox::Apply))
-            {
-              applyCurrentSettings();
-            }
-          });
-
+  auto* footer = new QHBoxLayout();
+  footer->addStretch();
+  auto* ok = new QPushButton(localized(Text::PrefsOk), this);
+  auto* cancel = new QPushButton(localized(Text::PrefsCancel), this);
+  ok->setObjectName("imageOk"); cancel->setObjectName("imageCancel");
+  footer->addWidget(ok); footer->addWidget(cancel);
+  ok->setDefault(true);
+  connect(ok, &QPushButton::clicked, this, &QDialog::accept);
+  connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
   layout->addWidget(tabs_, 1);
-  layout->addWidget(buttons);
+  layout->addLayout(footer);
 
   // The threshold only re-colours the already computed match: it must not
   // trigger another engine call. The algorithm, on the other hand, changes the
@@ -998,6 +1002,7 @@ ImageSettingsDialog::ImageSettingsDialog(const ImageSettings& settings, QWidget*
             similarityValueLabel_->setText(QString::number(value / 100.0, 'f', 2));
             refreshPreview();
           });
+  connect(exactCheck_, &QCheckBox::toggled, this, [this] { requeryAlgorithm(); });
   connect(algorithmCombo_, &QComboBox::currentIndexChanged, this,
           [this](int) { requeryAlgorithm(); });
   connect(preview_, &ImagePreviewWidget::desktopPointClicked, this,
@@ -1029,12 +1034,8 @@ ImageSettings ImageSettingsDialog::settings() const
   result.offsetX = offsetX_;
   result.offsetY = offsetY_;
   result.exact = exactCheck_->isChecked();
+  result.algorithm = algorithm();
   return result;
-}
-
-void ImageSettingsDialog::applyCurrentSettings()
-{
-  emit applied(settings());
 }
 
 QLineEdit* ImageSettingsDialog::pathEdit() const
@@ -1218,8 +1219,9 @@ void ImageSettingsDialog::refreshPreview()
 
   if (previewScoreLabel_ != nullptr)
   {
-    previewScoreLabel_->setText(
-        localized(Text::ImageSettingsScoreFmt).arg(previewFound_ ? previewScore_ : 0.0, 0, 'f', 2));
+    const bool zh = Translator::instance().language() == Lang::Chinese;
+    const QString score = previewFound_ ? QString::number(previewScore_, 'f', 2) : QStringLiteral("—");
+    previewScoreLabel_->setText((zh ? QStringLiteral("当前画面最高置信度：%1") : QStringLiteral("Highest confidence in this frame: %1")).arg(score));
   }
 
   if (offsetXSpin_ != nullptr && offsetXSpin_->value() != offsetX_)
@@ -1235,33 +1237,17 @@ void ImageSettingsDialog::refreshPreview()
 
   if (previewStatusLabel_ != nullptr)
   {
-    const QString zeroScore =
-        localized(Text::PreviewMatchScoreFmt).arg(0.0, 0, 'f', 2).arg(threshold, 0, 'f', 2);
     QString status;
     if (!available)
     {
       status = previewStatusOverride_.isEmpty() ? localized(Text::PreviewNoImage)
                                                 : previewStatusOverride_;
-      status += QStringLiteral(" · ") + zeroScore;
     }
-    else if (previewFound_)
+    else if (!previewStatusOverride_.isEmpty() || !previewFound_)
     {
-      status = localized(Text::PreviewMatchScoreFmt)
-                   .arg(previewScore_, 0, 'f', 2)
-                   .arg(threshold, 0, 'f', 2) +
-               QStringLiteral(" · ") +
-               localized(hit ? Text::PreviewMatchStateOk : Text::PreviewMatchStateLow);
-      if (!previewStatusOverride_.isEmpty())
-      {
-        status = previewStatusOverride_ + QLatin1Char('\n') + status;
-      }
+      status = previewStatusOverride_.isEmpty() ? localized(Text::PreviewNoMatch) : previewStatusOverride_;
     }
-    else
-    {
-      status = previewStatusOverride_.isEmpty() ? localized(Text::PreviewNoMatch)
-                                                : previewStatusOverride_;
-      status += QStringLiteral(" · ") + zeroScore;
-    }
+    previewStatusLabel_->setVisible(!status.isEmpty());
     previewStatusLabel_->setText(status);
   }
 
@@ -1323,7 +1309,7 @@ void ImageSettingsDialog::requeryAlgorithm()
 
   QString error;
   const EngineMatch match =
-      runEngineFind(engine, targetPathForQuery(), previewSourcePath_, algorithm(), 5000, &error);
+      runEngineFind(engine, targetPathForQuery(), previewSourcePath_, algorithm(), 5000, &error, exactCheck_->isChecked() || similarity() >= 0.99);
   if (!match.found)
   {
     previewFound_ = false;

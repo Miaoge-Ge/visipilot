@@ -400,22 +400,6 @@ QLabel {
   background: transparent;
 }
 
-QLabel#welcomeTitle {
-  font-size: 22pt;
-  font-weight: 700;
-  color: @text;
-}
-
-QLabel#welcomeBody {
-  font-size: 11pt;
-  color: @text;
-}
-
-QLabel#welcomeHint {
-  font-size: 9.5pt;
-  color: @muted;
-}
-
 QLabel#hintLabel, QLabel#imagePreviewStatus, QLabel#imageClickInfo {
   color: @muted;
   font-size: 9pt;

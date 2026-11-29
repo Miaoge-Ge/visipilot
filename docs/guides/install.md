@@ -4,7 +4,7 @@ VisiPilot 提供两种使用方式：**便携包**和**用户级安装**。安�
 
 ## 便携使用
 
-将 `visipilot-0.3.1-win64.zip` 完整解压到自己的目录，双击 `VisiPilot.exe`。已有版本请先退出旧 IDE；具体步骤见[升级与回退](migration.md)。
+将 `visipilot-0.4.0-win64.zip` 完整解压到自己的目录，双击 `VisiPilot.exe`。已有版本请先退出旧 IDE，保存工程后再启动新版。
 
 ## 用户级安装
 

@@ -1,6 +1,6 @@
 /**
  * @file  project.h
- * @brief `.sikuli` 脚本目录：脚本基目录 + 图片解析（复用 `ImagePath` 的搜索顺序）。
+ * @brief `.vpt` / `.sikuli` 脚本目录：脚本基目录 + 图片解析（复用 `ImagePath` 的搜索顺序）。
  *
  * `.sikuli` 目录就是上游的"脚本 + 图片"单元：脚本文件与它引用的 PNG 放在同一个目录里，
  * 脚本里的 `find("ok.png")` 只写文件名，解析顺序固定为
@@ -45,8 +45,12 @@ namespace visipilot
 [[nodiscard]] Result<Image> resolve_image(const std::filesystem::path& base_dir,
                                           std::string_view image_name, const ImagePath& image_path);
 
+/// Resolve a regular script or the entry of a .vpt/.sikuli directory.
+/// Both look for <directory stem>.py. Only .vpt also accepts main.py.
+[[nodiscard]] Result<std::filesystem::path> resolve_script_entry(const std::filesystem::path& path);
+
 /**
- * @brief 一个 `.sikuli` 脚本目录（路径 + 图片解析器）。
+ * @brief 脚本目录（路径 + 图片解析器，支持 `.vpt` 和 `.sikuli`）。
  *
  * 构造不要求目录存在（脚本可能还没保存到磁盘），但 `open()` 会校验它确实是目录，供
  * CLI/IDE 打开项目时给出明确错误。

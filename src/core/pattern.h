@@ -53,6 +53,9 @@ inline constexpr double kExactSimilarity = 0.99;
  */
 enum class MatchAlgorithm
 {
+  gray,
+  edge,
+  chroma,
   automatic,     ///< 按 exact/纯色自动选择（默认，与 v1 一致）
   sqdiff_normed, ///< cv::TM_SQDIFF_NORMED，分数折算成 1 - value
   ccorr_normed,  ///< cv::TM_CCORR_NORMED（普通相关，对亮度敏感）
@@ -60,9 +63,9 @@ enum class MatchAlgorithm
 };
 
 /// @brief 全部算法（顺序与枚举声明一致；矩阵测试可遍历它，新增算法时同步这里）。
-inline constexpr std::array<MatchAlgorithm, 4> k_all_match_algorithms{
+inline constexpr std::array<MatchAlgorithm, 7> k_all_match_algorithms{
     MatchAlgorithm::automatic, MatchAlgorithm::sqdiff_normed, MatchAlgorithm::ccorr_normed,
-    MatchAlgorithm::ccoeff_normed};
+    MatchAlgorithm::ccoeff_normed, MatchAlgorithm::gray, MatchAlgorithm::edge, MatchAlgorithm::chroma};
 
 /**
  * @brief 枚举值是否在合法范围内（防止越界 cast 静默进入匹配路径）。
@@ -118,6 +121,9 @@ inline constexpr std::array<MatchAlgorithm, 4> k_all_match_algorithms{
 {
   switch (algorithm)
   {
+  case MatchAlgorithm::gray: return "gray";
+  case MatchAlgorithm::edge: return "edge";
+  case MatchAlgorithm::chroma: return "chroma";
   case MatchAlgorithm::automatic:
     return "auto";
   case MatchAlgorithm::sqdiff_normed:
@@ -139,6 +145,10 @@ inline constexpr std::array<MatchAlgorithm, 4> k_all_match_algorithms{
  */
 [[nodiscard]] inline std::optional<MatchAlgorithm> from_string(std::string_view text) noexcept
 {
+  for (const auto feature : {MatchAlgorithm::gray, MatchAlgorithm::edge, MatchAlgorithm::chroma})
+  {
+    if (ascii_equals_ignore_case(text, to_string(feature))) return feature;
+  }
   if (ascii_equals_ignore_case(text, "auto") || ascii_equals_ignore_case(text, "automatic"))
   {
     return MatchAlgorithm::automatic;

@@ -3,8 +3,8 @@
 ## 版本
 
 - [ ] `CMakeLists.txt` 的 `project(... VERSION)` 为目标版本
-- [ ] `VISIPILOT_VERSION_STAGE` 为目标阶段（0.3）
-- [ ] `tools/package.ps1` 的版本与项目一致，`-Stage` 为对应阶段（0.3.1 对应 0.3）
+- [ ] `VISIPILOT_VERSION_STAGE` 为目标阶段
+- [ ] `tools/package.ps1` 的版本与项目一致，`-Stage` 为对应阶段
 - [ ] `CHANGELOG.md` 和 `docs/releases/<version>.md` 有对应版本说明
 - [ ] 文档中的版本/路径已更新
 

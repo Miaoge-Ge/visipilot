@@ -34,10 +34,10 @@ IDE 无桌面环境使用 `QT_QPA_PLATFORM=offscreen`。
 
 ```powershell
 tools/package.ps1
-tools/verify_release.ps1 -Version 0.3.1
+tools/verify_release.ps1 -Version 0.4.0
 ```
 
-0.3.1 的便携目录、ZIP、校验值和验证记录位于 `dist/0.3.1/`，由打包脚本生成。发布前请逐项核对[发布清单](docs/maintenance/release-checklist.md)。
+0.4.0 的便携目录、ZIP、校验值和验证记录位于 `dist/0.4.0/`，由打包脚本生成。发布前请逐项核对[发布清单](docs/maintenance/release-checklist.md)。
 
 ## 提交
 

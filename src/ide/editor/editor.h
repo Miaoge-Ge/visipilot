@@ -132,6 +132,7 @@ private:
   void zoomEditor(int delta);
   void resetZoom();
   void goToLine();
+  void showSearch(bool replace);
   void findText();
   void replaceText();
   void selectCurrentLine();
