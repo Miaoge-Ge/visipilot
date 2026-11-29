@@ -48,6 +48,9 @@
 
 #include <CLI/CLI.hpp>
 #include <nlohmann/json.hpp>
+#ifdef VISIPILOT_HAS_OPENCV
+#include <opencv2/core.hpp>
+#endif
 
 #include "core/automation.h"
 #include "core/errors.h"
@@ -318,23 +321,46 @@ int report_usage_error(std::string detail, bool json, std::ostream& out, std::os
   return report_error(Error{ErrorCode::InvalidArgument, std::move(detail)}, json, out, err);
 }
 
+bool g_timings = false;
+
+double elapsed_ms(std::chrono::steady_clock::time_point start)
+{
+  return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+      .count();
+}
+
+void append_timing(Json& body, double milliseconds)
+{
+  if (g_timings && milliseconds >= 0.0)
+  {
+    body["timings"] = Json{{"total_ms", milliseconds}};
+  }
+}
+
 /// 成功查找结果：文本 `match x y w h score`，JSON 见文件头。
-void print_match(const Match& match, bool json, std::ostream& out)
+void print_match(const Match& match, bool json, std::ostream& out, double milliseconds = -1.0)
 {
   if (json)
   {
     Json body = Json::object();
     body["ok"] = true;
     body["match"] = match_json(match);
+    append_timing(body, milliseconds);
     out << body.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << '\n';
     return;
   }
   out << "match " << match.rect.x << ' ' << match.rect.y << ' ' << match.rect.w << ' '
-      << match.rect.h << ' ' << format_score(match.score) << '\n';
+      << match.rect.h << ' ' << format_score(match.score);
+  if (g_timings && milliseconds >= 0.0)
+  {
+    out << " time " << std::fixed << std::setprecision(1) << milliseconds << "ms";
+  }
+  out << '\n';
 }
 
 /// 点击成功结果：文本只打印目标中心；JSON 带 match + target + injected。
-void print_click(const Match& match, Point target, bool injected, bool json, std::ostream& out)
+void print_click(const Match& match, Point target, bool injected, bool json, std::ostream& out,
+                 double milliseconds = -1.0)
 {
   if (json)
   {
@@ -346,10 +372,16 @@ void print_click(const Match& match, Point target, bool injected, bool json, std
     body["match"] = match_json(match);
     body["target"] = std::move(target_json);
     body["injected"] = injected;
+    append_timing(body, milliseconds);
     out << body.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << '\n';
     return;
   }
-  out << "click " << target.x << ' ' << target.y << '\n';
+  out << "click " << target.x << ' ' << target.y;
+  if (g_timings && milliseconds >= 0.0)
+  {
+    out << " time " << std::fixed << std::setprecision(1) << milliseconds << "ms";
+  }
+  out << '\n';
 }
 
 /// 输入成功结果：文本打印目标中心；JSON 带 match + target + injected + text。
@@ -753,6 +785,7 @@ struct CaptureOptions
 int command_find(const FindOptions& options, bool json, const std::string& fake_capture,
                  std::ostream& out, std::ostream& err)
 {
+  const auto started = std::chrono::steady_clock::now();
   Result<std::optional<Rect>> region = parse_region_option(options.region);
   if (!region)
   {
@@ -799,13 +832,14 @@ int command_find(const FindOptions& options, bool json, const std::string& fake_
   {
     return report_error(match.error(), json, out, err);
   }
-  print_match(match.value(), json, out);
+  print_match(match.value(), json, out, elapsed_ms(started));
   return kExitSuccess;
 }
 
 int command_click(const ClickOptions& options, bool json, const std::string& fake_capture,
                   std::ostream& out, std::ostream& err)
 {
+  const auto started = std::chrono::steady_clock::now();
   Result<std::optional<Rect>> region = parse_region_option(options.region);
   if (!region)
   {
@@ -833,7 +867,8 @@ int command_click(const ClickOptions& options, bool json, const std::string& fak
       return report_error(match.error(), json, out, err);
     }
     // 文件源没有可注入的桌面：只回显目标中心，供预览/测试使用。
-    print_click(match.value(), match.value().rect.center(), false, json, out);
+    print_click(match.value(), match.value().rect.center(), false, json, out,
+                elapsed_ms(started));
     return kExitSuccess;
   }
 
@@ -860,7 +895,8 @@ int command_click(const ClickOptions& options, bool json, const std::string& fak
 
   if (options.dry_run)
   {
-    print_click(match.value(), match.value().rect.center(), false, json, out);
+    print_click(match.value(), match.value().rect.center(), false, json, out,
+                elapsed_ms(started));
     return kExitSuccess;
   }
   Result<void> clicked = perform_click(screen, search_region, match.value(), button, options.count);
@@ -868,7 +904,7 @@ int command_click(const ClickOptions& options, bool json, const std::string& fak
   {
     return report_error(clicked.error(), json, out, err);
   }
-  print_click(match.value(), match.value().rect.center(), true, json, out);
+  print_click(match.value(), match.value().rect.center(), true, json, out, elapsed_ms(started));
   return kExitSuccess;
 }
 
@@ -1300,9 +1336,16 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
   app.fallthrough(true);
 
   bool root_json = false;
+  bool timings = false;
+  int threads = 0;
   std::string backend;
   std::string fake_capture;
   app.add_flag("--json", root_json, "Output machine-readable JSON");
+  app.add_flag("--timings", timings, "Include elapsed time in find/click output");
+  app.add_option("--threads", threads, "OpenCV worker threads (0 keeps the default)")
+      ->group("")
+      ->check(CLI::Range(0, 256))
+      ->capture_default_str();
   app.add_option("--backend", backend, "Platform backend (fake or win32)")
       ->group("")
       ->check(CLI::IsMember(std::vector<std::string>{"fake", "win32"}));
@@ -1523,6 +1566,13 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
   }
 
   const bool json = root_json;
+  g_timings = timings;
+#ifdef VISIPILOT_HAS_OPENCV
+  if (threads > 0)
+  {
+    cv::setNumThreads(threads);
+  }
+#endif
   // No require_subcommand(1): with it CLI11 reports "a subcommand is required"
   // before unknown options, which hides the more useful ExtrasError. Handle the
   // "only global flags" case here instead.

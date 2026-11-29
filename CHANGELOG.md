@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.2.6] — 2026-11-29
+
+### Added
+
+- CLI `--threads N` sets OpenCV worker threads and Finder slice parallelism.
+- CLI `--timings` adds elapsed time to find/click output.
+- `find --timings` text output (`time N.Nms`).
+- `find --timings --json` adds `timings.total_ms`.
+- `click --timings` and `click --timings --json` include find + injection time.
+- Python `set_threads(N)` controls matching parallelism at runtime.
+- Python `get_threads()` reports the current OpenCV thread count.
+- `docs/performance.md` documents timing, thread tuning and benchmarks.
+- Python tests cover thread get/set/reset.
+- Version 0.2.6 metadata.
+
 ## [0.2.5] — 2026-11-29
 
 ### Added

@@ -332,6 +332,14 @@ def check_input_actions() -> None:
     assert callable(visipilot.scroll)
 
 
+def check_threads() -> None:
+    assert visipilot.get_threads() >= 1
+    visipilot.set_threads(2)
+    assert visipilot.get_threads() == 2
+    visipilot.set_threads(0)
+    assert visipilot.get_threads() >= 1
+
+
 def check_api_styles() -> None:
     visipilot.configure_api("native")
     assert hasattr(visipilot, "double_click")
@@ -373,6 +381,7 @@ def main() -> int:
         check("screen_errors", check_screen_errors)
         check("click_api", check_click_api)
         check("input_actions", check_input_actions)
+        check("threads", check_threads)
         check("settings_roundtrip", check_settings_roundtrip)
         check("input_timing_settings", check_input_timing_settings)
         check("image_path", check_image_path)

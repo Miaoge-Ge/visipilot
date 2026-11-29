@@ -2,7 +2,7 @@
 
 **A native Windows visual-automation IDE — C++20 + Qt 6, no JVM.**
 
-[中文](README.zh-CN.md) · [Scripting](docs/scripting.md) · [Projects](docs/projects.md) · [Editor shortcuts](docs/editor-shortcuts.md) · [Extensibility](docs/extensibility.md) · [License](LICENSE)
+[中文](README.zh-CN.md) · [Scripting](docs/scripting.md) · [Projects](docs/projects.md) · [Performance](docs/performance.md) · [Editor shortcuts](docs/editor-shortcuts.md) · [Extensibility](docs/extensibility.md) · [License](LICENSE)
 
 VisiPilot combines screen capture, template matching, mouse/keyboard automation, global hotkeys and a script IDE in one native Windows application. Scripts are plain Python 3 and run in your existing interpreter.
 

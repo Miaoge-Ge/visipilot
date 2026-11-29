@@ -51,6 +51,10 @@
 #include <utility>
 #include <vector>
 
+#ifdef VISIPILOT_HAS_OPENCV
+#include <opencv2/core.hpp>
+#endif
+
 #include "core/automation.h"
 #include "core/errors.h"
 #include "core/finder.h"
@@ -1609,6 +1613,33 @@ void bind_functions(py::module_& module)
   module.def(
       "version", [] { return std::string{visipilot::version_string()}; },
       "Return the VisiPilot version string.");
+  module.def(
+      "set_threads",
+      [](int threads)
+      {
+        if (threads < 0)
+        {
+          throw py::value_error("threads must be >= 0");
+        }
+#ifdef VISIPILOT_HAS_OPENCV
+        cv::setNumThreads(threads);
+#else
+        (void)threads;
+#endif
+      },
+      py::arg("threads"),
+      "Set OpenCV worker threads for matching (0 disables parallel matching).");
+  module.def(
+      "get_threads",
+      []()
+      {
+#ifdef VISIPILOT_HAS_OPENCV
+        return cv::getNumThreads();
+#else
+        return 0;
+#endif
+      },
+      "Return the current OpenCV worker-thread count.");
   module.def(
       "initialize", [](const std::string& settings_path) { runtime().initialize(settings_path); },
       py::arg("settings_path") = "",
