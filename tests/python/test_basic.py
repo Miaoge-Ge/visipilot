@@ -308,6 +308,19 @@ def check_find_in_image_algorithm() -> None:
     assert error.code == "InvalidArgument", error.code
 
 
+def check_click_api() -> None:
+    for name in ("click", "click_at", "double_click", "right_click", "middle_click"):
+        assert callable(getattr(visipilot, name)), name
+    # Fake backend: no desktop capture needed for an absolute-point click.
+    visipilot.click_at(5, 6, hold_ms=1, move_delay_ms=0, post_click_ms=0)
+    try:
+        visipilot.click_at(1, 2, button="bogus")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("invalid button should raise ValueError")
+
+
 def check_not_initialized() -> None:
     target = demo_file("target.png")
     visipilot.shutdown()
@@ -334,6 +347,7 @@ def main() -> int:
         check("initialize_twice", check_initialize_twice)
         check("screen_api", check_screen_api)
         check("screen_errors", check_screen_errors)
+        check("click_api", check_click_api)
         check("settings_roundtrip", check_settings_roundtrip)
         check("input_timing_settings", check_input_timing_settings)
         check("image_path", check_image_path)

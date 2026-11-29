@@ -61,6 +61,7 @@ namespace visipilot
 {
 
 class Screen;
+struct ClickOptions;
 
 /**
  * @brief 一个像素颜色。
@@ -350,17 +351,26 @@ public:
   /// @brief 在命中矩形的中心单击左键（`match.click()` 的承接者）。
   Result<void> click(const Match& target);
 
+  /// @brief 带单次覆盖参数的点击（见 `ClickOptions`）。
+  Result<void> click(const Match& target, const ClickOptions& options);
+
   /// @brief 在区域中心双击左键。
   Result<void> doubleClick();
 
   /// @brief 在命中矩形的中心双击左键。
   Result<void> doubleClick(const Match& target);
 
+  /// @brief 带单次覆盖参数的双击。
+  Result<void> doubleClick(const Match& target, const ClickOptions& options);
+
   /// @brief 在区域中心单击右键。
   Result<void> rightClick();
 
   /// @brief 在命中矩形的中心单击右键。
   Result<void> rightClick(const Match& target);
+
+  /// @brief 带单次覆盖参数的右键点击。
+  Result<void> rightClick(const Match& target, const ClickOptions& options);
 
   /// @brief 把光标移到区域中心（不按键）。
   Result<void> hover();

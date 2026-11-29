@@ -103,6 +103,7 @@
 #include <future>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -140,6 +141,22 @@ struct InputTiming
   std::chrono::milliseconds scroll_delay{50};
 
   bool operator==(const InputTiming&) const = default;
+};
+
+/**
+ * @brief 单次点击的覆盖参数（可选）。
+ *
+ * 空 optional 表示沿用 `InputTiming`（Settings / 环境）里的对应值；有值时只覆盖本次
+ * 点击，不改全局设置。这是 `click(..., hold_ms=..., button=...)` 的 C++ 承载。
+ */
+struct ClickOptions
+{
+  platform::MouseButton button = platform::MouseButton::left;
+  int count = 1;
+  std::optional<std::chrono::milliseconds> hold;
+  std::optional<std::chrono::milliseconds> move_delay;
+  std::optional<std::chrono::milliseconds> double_click_interval;
+  std::optional<std::chrono::milliseconds> post_delay;
 };
 
 /**
@@ -232,6 +249,16 @@ public:
    * @return 成功为空；后端/锁/超时/中止错误见文件头。
    */
   Result<void> click(Point point, platform::MouseButton mouse_button, int count);
+
+  /**
+   * @brief 带单次覆盖参数的点击。
+   *
+   * `ClickOptions` 的空字段沿用当前 `InputTiming`；非空字段只作用于本次动作。
+   * @param point   目标逻辑坐标。
+   * @param options 鼠标键、次数与可选的 timing 覆盖。
+   * @return 成功为空；后端/锁/超时/中止错误见文件头。
+   */
+  Result<void> click(Point point, const ClickOptions& options);
 
   /**
    * @brief 在 `point` 处滚动滚轮。

@@ -37,6 +37,7 @@ from _visipilot import (
     Settings,
     capture,
     click,
+    click_at,
     double_click,
     exists,
     find,
@@ -44,6 +45,7 @@ from _visipilot import (
     find_in_image,
     hover,
     initialize,
+    middle_click,
     paste,
     right_click,
     shutdown,
@@ -65,6 +67,8 @@ type = type_text
 typeText = type_text
 doubleClick = double_click
 rightClick = right_click
+middleClick = middle_click
+clickAt = click_at
 waitVanish = wait_vanish
 findAll = find_all
 sleep = _time.sleep
@@ -93,11 +97,13 @@ __all__ = [
     "version",
     # screen actions (snake_case)
     "click",
+    "click_at",
     "double_click",
     "exists",
     "find",
     "find_all",
     "hover",
+    "middle_click",
     "paste",
     "right_click",
     "type_text",
@@ -106,6 +112,8 @@ __all__ = [
     # SikuliX spelling
     "doubleClick",
     "findAll",
+    "middleClick",
+    "clickAt",
     "rightClick",
     "sleep",
     "type",

@@ -226,7 +226,33 @@ Result<void> AutomationActor::move_to(Point point)
 
 Result<void> AutomationActor::click(Point point, platform::MouseButton mouse_button, int count)
 {
-  const InputTiming timing = timing_snapshot();
+  ClickOptions options;
+  options.button = mouse_button;
+  options.count = count;
+  return click(point, options);
+}
+
+Result<void> AutomationActor::click(Point point, const ClickOptions& options)
+{
+  const platform::MouseButton mouse_button = options.button;
+  const int count = options.count;
+  InputTiming timing = timing_snapshot();
+  if (options.move_delay.has_value())
+  {
+    timing.mouse_move_delay = *options.move_delay;
+  }
+  if (options.hold.has_value())
+  {
+    timing.mouse_click_hold = *options.hold;
+  }
+  if (options.double_click_interval.has_value())
+  {
+    timing.mouse_double_click_interval = *options.double_click_interval;
+  }
+  if (options.post_delay.has_value())
+  {
+    timing.mouse_post_click_delay = *options.post_delay;
+  }
   const std::chrono::milliseconds required =
       timing.mouse_move_delay + 2 * timing.mouse_click_hold +
       timing.mouse_double_click_interval + timing.mouse_post_click_delay;

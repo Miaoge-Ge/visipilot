@@ -740,16 +740,17 @@ enum class Action
 };
 
 /// @brief 对命中矩形执行一个鼠标动作。
-Result<void> apply_match_action(visipilot::Region& region, const Match& match, Action action)
+Result<void> apply_match_action(visipilot::Region& region, const Match& match, Action action,
+                                const visipilot::ClickOptions& options = {})
 {
   switch (action)
   {
   case Action::click:
-    return region.click(match);
+    return region.click(match, options);
   case Action::double_click:
-    return region.doubleClick(match);
+    return region.doubleClick(match, options);
   case Action::right_click:
-    return region.rightClick(match);
+    return region.rightClick(match, options);
   case Action::hover:
     return region.hover(match);
   }
@@ -757,10 +758,59 @@ Result<void> apply_match_action(visipilot::Region& region, const Match& match, A
 }
 
 /// @brief 先查找再对命中执行鼠标动作（`Screen.click("x.png")` 的语义）。
-Result<void> apply_pattern_action(visipilot::Region& region, const Pattern& pattern, Action action)
+Result<void> apply_pattern_action(visipilot::Region& region, const Pattern& pattern, Action action,
+                                  const visipilot::ClickOptions& options = {})
 {
   VISIPILOT_TRY(auto match, region.find(pattern));
-  return apply_match_action(region, match, action);
+  return apply_match_action(region, match, action, options);
+}
+
+/// @brief 把 Python 的可选毫秒参数转成 ClickOptions。
+visipilot::ClickOptions click_options_from(const std::string& button, int count, int hold_ms,
+                                           int move_delay_ms, int double_click_ms, int post_click_ms)
+{
+  visipilot::ClickOptions options;
+  const std::string lower = [&button]
+  {
+    std::string value = button;
+    std::transform(value.begin(), value.end(), value.begin(),
+                   [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    return value;
+  }();
+  if (lower == "left" || lower.empty())
+  {
+    options.button = platform::MouseButton::left;
+  }
+  else if (lower == "right")
+  {
+    options.button = platform::MouseButton::right;
+  }
+  else if (lower == "middle")
+  {
+    options.button = platform::MouseButton::middle;
+  }
+  else
+  {
+    throw py::value_error("button must be 'left', 'right' or 'middle'");
+  }
+  if (count != 1 && count != 2)
+  {
+    throw py::value_error("count must be 1 or 2");
+  }
+  options.count = count;
+  const auto convert = [](int value) -> std::optional<std::chrono::milliseconds>
+  {
+    if (value < 0)
+    {
+      return std::nullopt;
+    }
+    return std::chrono::milliseconds(std::clamp(value, 0, 5000));
+  };
+  options.hold = convert(hold_ms);
+  options.move_delay = convert(move_delay_ms);
+  options.double_click_interval = convert(double_click_ms);
+  options.post_delay = convert(post_click_ms);
+  return options;
 }
 
 // ---------------------------------------------------------------------------
@@ -993,7 +1043,7 @@ void wait_vanish_target(const RegionTarget& target, py::handle value, double tim
 
 /// @brief 对模板或命中执行鼠标动作。
 void action_target(const RegionTarget& target, py::handle value, Action action,
-                   const std::string& algorithm = {})
+                   const std::string& algorithm = {}, const visipilot::ClickOptions& options = {})
 {
   // `py::isinstance`/`resolve_pattern` 都碰 Python 对象，必须在释放 GIL 之前完成。
   std::optional<PyMatch> match;
@@ -1020,9 +1070,9 @@ void action_target(const RegionTarget& target, py::handle value, Action action,
         visipilot::Region region{*target.ref.screen, target.rect, target.base_dir};
         if (match.has_value())
         {
-          return apply_match_action(region, match->match, action);
+          return apply_match_action(region, match->match, action, options);
         }
-        return apply_pattern_action(region, *pattern, action);
+        return apply_pattern_action(region, *pattern, action, options);
       }());
 }
 
@@ -1644,32 +1694,85 @@ void bind_functions(py::module_& module)
       "Wait until the image disappears.");
   module.def(
       "click",
-      [](py::object image, const std::string& algorithm)
+      [](py::object image, const std::string& algorithm, int hold_ms, int move_delay_ms,
+         int double_click_ms, int post_click_ms, const std::string& button, int count)
       {
+        const visipilot::ClickOptions options =
+            click_options_from(button, count, hold_ms, move_delay_ms, double_click_ms, post_click_ms);
         ScreenRef ref = runtime().require_screen();
         action_target(RegionTarget{ref, ref.screen->getBounds(), fs::path{}}, image, Action::click,
-                      algorithm);
+                      algorithm, options);
       },
-      py::arg("image"), py::arg("algorithm") = "",
-      "Click a Match, Pattern or image name on the primary screen.");
+      py::arg("image"), py::arg("algorithm") = "", py::arg("hold_ms") = -1,
+      py::arg("move_delay_ms") = -1, py::arg("double_click_ms") = -1,
+      py::arg("post_click_ms") = -1, py::arg("button") = "left", py::arg("count") = 1,
+      "Click a Match, Pattern or image name on the primary screen.\n\n"
+      "Per-call overrides: hold_ms (press duration), move_delay_ms, double_click_ms,\n"
+      "post_click_ms; -1 keeps the Settings value. button: left/right/middle; count: 1/2.");
   module.def(
       "double_click",
-      [](py::object image, const std::string& algorithm)
+      [](py::object image, const std::string& algorithm, int hold_ms, int move_delay_ms,
+         int double_click_ms, int post_click_ms)
       {
+        const visipilot::ClickOptions options =
+            click_options_from("left", 2, hold_ms, move_delay_ms, double_click_ms, post_click_ms);
         ScreenRef ref = runtime().require_screen();
         action_target(RegionTarget{ref, ref.screen->getBounds(), fs::path{}}, image,
-                      Action::double_click, algorithm);
+                      Action::double_click, algorithm, options);
       },
-      py::arg("image"), py::arg("algorithm") = "", "Double-click a Match, Pattern or image name.");
+      py::arg("image"), py::arg("algorithm") = "", py::arg("hold_ms") = -1,
+      py::arg("move_delay_ms") = -1, py::arg("double_click_ms") = -1,
+      py::arg("post_click_ms") = -1,
+      "Double-click a Match, Pattern or image name (count=2).");
   module.def(
       "right_click",
-      [](py::object image, const std::string& algorithm)
+      [](py::object image, const std::string& algorithm, int hold_ms, int move_delay_ms,
+         int double_click_ms, int post_click_ms)
       {
+        const visipilot::ClickOptions options =
+            click_options_from("right", 1, hold_ms, move_delay_ms, double_click_ms, post_click_ms);
         ScreenRef ref = runtime().require_screen();
         action_target(RegionTarget{ref, ref.screen->getBounds(), fs::path{}}, image,
-                      Action::right_click, algorithm);
+                      Action::right_click, algorithm, options);
       },
-      py::arg("image"), py::arg("algorithm") = "", "Right-click a Match, Pattern or image name.");
+      py::arg("image"), py::arg("algorithm") = "", py::arg("hold_ms") = -1,
+      py::arg("move_delay_ms") = -1, py::arg("double_click_ms") = -1,
+      py::arg("post_click_ms") = -1,
+      "Right-click a Match, Pattern or image name.");
+  module.def(
+      "middle_click",
+      [](py::object image, const std::string& algorithm, int hold_ms, int move_delay_ms,
+         int double_click_ms, int post_click_ms)
+      {
+        const visipilot::ClickOptions options =
+            click_options_from("middle", 1, hold_ms, move_delay_ms, double_click_ms, post_click_ms);
+        ScreenRef ref = runtime().require_screen();
+        action_target(RegionTarget{ref, ref.screen->getBounds(), fs::path{}}, image, Action::click,
+                      algorithm, options);
+      },
+      py::arg("image"), py::arg("algorithm") = "", py::arg("hold_ms") = -1,
+      py::arg("move_delay_ms") = -1, py::arg("double_click_ms") = -1,
+      py::arg("post_click_ms") = -1,
+      "Middle-click a Match, Pattern or image name.");
+  module.def(
+      "click_at",
+      [](int x, int y, int hold_ms, int move_delay_ms, int double_click_ms, int post_click_ms,
+         const std::string& button, int count)
+      {
+        const visipilot::ClickOptions options =
+            click_options_from(button, count, hold_ms, move_delay_ms, double_click_ms, post_click_ms);
+        ScreenRef ref = runtime().require_screen();
+        require_ok(
+            [&]() -> Result<void>
+            {
+              py::gil_scoped_release release;
+              return ref.screen->actor().click(Point{x, y}, options);
+            }());
+      },
+      py::arg("x"), py::arg("y"), py::arg("hold_ms") = -1, py::arg("move_delay_ms") = -1,
+      py::arg("double_click_ms") = -1, py::arg("post_click_ms") = -1,
+      py::arg("button") = "left", py::arg("count") = 1,
+      "Click an absolute screen point (logical pixels).");
   module.def(
       "hover",
       [](py::object image, const std::string& algorithm)

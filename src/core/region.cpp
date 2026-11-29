@@ -518,6 +518,11 @@ Result<void> Region::click(const Match& target)
   return screen_->actor().click(target.rect.center(), platform::MouseButton::left, 1);
 }
 
+Result<void> Region::click(const Match& target, const ClickOptions& options)
+{
+  return screen_->actor().click(target.rect.center(), options);
+}
+
 Result<void> Region::doubleClick()
 {
   return screen_->actor().click(rect_.center(), platform::MouseButton::left, 2);
@@ -528,6 +533,14 @@ Result<void> Region::doubleClick(const Match& target)
   return screen_->actor().click(target.rect.center(), platform::MouseButton::left, 2);
 }
 
+Result<void> Region::doubleClick(const Match& target, const ClickOptions& options)
+{
+  ClickOptions copy = options;
+  copy.button = platform::MouseButton::left;
+  copy.count = 2;
+  return screen_->actor().click(target.rect.center(), copy);
+}
+
 Result<void> Region::rightClick()
 {
   return screen_->actor().click(rect_.center(), platform::MouseButton::right, 1);
@@ -536,6 +549,14 @@ Result<void> Region::rightClick()
 Result<void> Region::rightClick(const Match& target)
 {
   return screen_->actor().click(target.rect.center(), platform::MouseButton::right, 1);
+}
+
+Result<void> Region::rightClick(const Match& target, const ClickOptions& options)
+{
+  ClickOptions copy = options;
+  copy.button = platform::MouseButton::right;
+  copy.count = 1;
+  return screen_->actor().click(target.rect.center(), copy);
 }
 
 Result<void> Region::hover()
