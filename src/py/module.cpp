@@ -601,16 +601,11 @@ struct PyMatch
   visipilot::Match match;
   ScreenRef ref;
   Offset offset{};
-  bool has_offset = false;
 
   /// @brief 点击/输入的目标点：显式 target_offset 优先，否则命中矩形中心。
   [[nodiscard]] Point target_point() const noexcept
   {
-    if (!has_offset)
-    {
-      return match.rect.center();
-    }
-    return Point{match.rect.x + offset.dx, match.rect.y + offset.dy};
+    return match.target(offset);
   }
 };
 
@@ -648,7 +643,6 @@ PyMatch make_py_match(const Match& match, const ScreenRef& ref, const Pattern* p
   if (pattern != nullptr && (pattern->target_offset.dx != 0 || pattern->target_offset.dy != 0))
   {
     result.offset = pattern->target_offset;
-    result.has_offset = true;
   }
   return result;
 }
@@ -744,29 +738,29 @@ enum class Action
 };
 
 /// @brief 对命中矩形执行一个鼠标动作。
-Result<void> apply_match_action(visipilot::Region& region, const Match& match, Action action,
-                                const visipilot::ClickOptions& options = {})
+Result<void> apply_match_action(AutomationActor& actor, Point point, Action action,
+                                visipilot::ClickOptions options = {})
 {
-  switch (action)
+  if (action == Action::hover) return actor.move_to(point);
+  if (action == Action::double_click)
   {
-  case Action::click:
-    return region.click(match, options);
-  case Action::double_click:
-    return region.doubleClick(match, options);
-  case Action::right_click:
-    return region.rightClick(match, options);
-  case Action::hover:
-    return region.hover(match);
+    options.button = platform::MouseButton::left;
+    options.count = 2;
   }
-  return Error{ErrorCode::InvalidArgument, "unknown action"};
+  else if (action == Action::right_click)
+  {
+    options.button = platform::MouseButton::right;
+    options.count = 1;
+  }
+  return actor.click(point, options);
 }
 
 /// @brief 先查找再对命中执行鼠标动作（`Screen.click("x.png")` 的语义）。
-Result<void> apply_pattern_action(visipilot::Region& region, const Pattern& pattern, Action action,
+Result<void> apply_pattern_action(visipilot::Region& region, AutomationActor& actor, const Pattern& pattern, Action action,
                                   const visipilot::ClickOptions& options = {})
 {
-  VISIPILOT_TRY(auto match, region.find(pattern));
-  return apply_match_action(region, match, action, options);
+  VISIPILOT_TRY(auto match, region.wait(pattern));
+  return apply_match_action(actor, match.target(pattern.target_offset), action, options);
 }
 
 /// @brief 把 Python 的可选毫秒参数转成 ClickOptions。
@@ -845,7 +839,7 @@ Result<ScreenImage> capture_impl(const RegionTarget& target, const std::string& 
 Result<Match> find_impl(const RegionTarget& target, const Pattern& pattern)
 {
   visipilot::Region region{*target.ref.screen, target.rect, target.base_dir};
-  return region.find(pattern);
+  return region.wait(pattern);
 }
 
 /// @brief 查找全部命中。
@@ -859,7 +853,7 @@ Result<std::vector<Match>> find_all_impl(const RegionTarget& target, const Patte
 Result<Match> wait_impl(const RegionTarget& target, const Pattern& pattern, double timeout)
 {
   visipilot::Region region{*target.ref.screen, target.rect, target.base_dir};
-  if (timeout > 0.0)
+  if (timeout >= 0.0)
   {
     return region.wait(pattern, timeout);
   }
@@ -870,7 +864,7 @@ Result<Match> wait_impl(const RegionTarget& target, const Pattern& pattern, doub
 Result<void> wait_vanish_impl(const RegionTarget& target, const Pattern& pattern, double timeout)
 {
   visipilot::Region region{*target.ref.screen, target.rect, target.base_dir};
-  if (timeout > 0.0)
+  if (timeout >= 0.0)
   {
     return region.waitVanish(pattern, timeout);
   }
@@ -1079,9 +1073,9 @@ void action_target(const RegionTarget& target, py::handle value, Action action,
         visipilot::Region region{*target.ref.screen, target.rect, target.base_dir};
         if (match.has_value())
         {
-          return apply_match_action(region, match->match, action, options);
+          return apply_match_action(*target.ref.actor, match->target_point(), action, options);
         }
-        return apply_pattern_action(region, *pattern, action, options);
+        return apply_pattern_action(region, *target.ref.actor, *pattern, action, options);
       }());
 }
 
@@ -1220,7 +1214,7 @@ void bind_pattern(py::module_& module)
             return self;
           },
           py::arg("dx"), py::arg("dy"), py::return_value_policy::reference_internal,
-          "Click/type offset relative to the match rectangle's top-left corner.")
+          "Click/type offset relative to the match rectangle's centre.")
       .def_property_readonly("path", [](const PyPattern& self) { return self.source; })
       .def_property_readonly("similarity",
                              [](const PyPattern& self) { return self.pattern.similarity; })
@@ -1313,11 +1307,11 @@ template <class T> void bind_region_api(py::class_<T>& cls, const char* label)
       .def(
           "wait", [](const T& self, py::object image, double timeout)
           { return wait_target(self.target(), image, timeout); }, py::arg("image"),
-          py::arg("timeout") = 0.0, "Wait until the image appears; returns the Match.")
+          py::arg("timeout") = -1.0, "Wait until the image appears; returns the Match.")
       .def(
           "wait_vanish", [](const T& self, py::object image, double timeout)
           { wait_vanish_target(self.target(), image, timeout); }, py::arg("image"),
-          py::arg("timeout") = 0.0, "Wait until the image disappears.")
+          py::arg("timeout") = -1.0, "Wait until the image disappears.")
       .def(
           "click", [](const T& self, py::object target)
           { action_target(self.target(), target, Action::click); }, py::arg("target") = py::none(),
@@ -1716,7 +1710,7 @@ void bind_functions(py::module_& module)
         return wait_target(RegionTarget{ref, ref.screen->getBounds(), fs::path{}}, image, timeout,
                            algorithm);
       },
-      py::arg("image"), py::arg("timeout") = 0.0, py::arg("algorithm") = "",
+      py::arg("image"), py::arg("timeout") = -1.0, py::arg("algorithm") = "",
       "Wait until the image appears.");
   module.def(
       "wait_vanish",
@@ -1726,7 +1720,7 @@ void bind_functions(py::module_& module)
         wait_vanish_target(RegionTarget{ref, ref.screen->getBounds(), fs::path{}}, image, timeout,
                            algorithm);
       },
-      py::arg("image"), py::arg("timeout") = 0.0, py::arg("algorithm") = "",
+      py::arg("image"), py::arg("timeout") = -1.0, py::arg("algorithm") = "",
       "Wait until the image disappears.");
   module.def(
       "click",
@@ -1821,7 +1815,7 @@ void bind_functions(py::module_& module)
             [&]() -> Result<void>
             {
               py::gil_scoped_release release;
-              return ref.screen->actor().scroll(match->match.rect.center(), delta);
+              return ref.screen->actor().scroll(match->target_point(), delta);
             }());
       },
       py::arg("image"), py::arg("delta") = 1, py::arg("algorithm") = "",
@@ -1932,8 +1926,14 @@ void bind_functions(py::module_& module)
       "Move the cursor over a Match, Pattern or image name.");
   module.def("type_text", &type_global, py::arg("text"),
              "Type UTF-8 text into the focused window (no click).");
-  module.def("paste", &type_global, py::arg("text"),
-             "Paste text into the focused window (v1: same as type_text).");
+  module.def("paste", [](const std::string& text) {
+    auto ref = runtime().require_screen();
+    require_ok([&] { py::gil_scoped_release release; return ref.actor->paste(text); }());
+  }, py::arg("text"), "Place Unicode text on the clipboard and paste into the focused window.");
+  module.def("_wheel", [](int delta) {
+    auto ref = runtime().require_screen();
+    require_ok([&] { py::gil_scoped_release release; return ref.actor->wheel(delta); }());
+  });
 
   module.attr("__version__") = py::str(std::string{visipilot::version_string()});
 }

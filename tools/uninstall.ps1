@@ -16,7 +16,7 @@
 .PARAMETER Quiet
   Suppress progress output.
 #>
-[CmdletBinding()]
+[CmdletBinding(SupportsShouldProcess)]
 param(
   [string]$InstallDir = "",
   [switch]$KeepData,
@@ -36,6 +36,8 @@ Assert-InstallRoot $targetFull
 $receiptPath = Resolve-PayloadPath $targetFull '.visipilot-install.json'
 $receipt = Get-Content -LiteralPath $receiptPath -Raw | ConvertFrom-Json
 if ($receipt.product -ne 'VisiPilot' -or $receipt.location -ne $targetFull) { throw 'No matching installation receipt.' }
+if (-not $PSCmdlet.ShouldProcess($targetFull, "Remove unmodified VisiPilot files identified by this receipt")) { return }
+Assert-ReceiptInventory $receipt $targetFull
 $index = Read-PayloadIndex $targetFull
 $files = @($index.files | ForEach-Object {
   $path = Resolve-PayloadPath $targetFull $_.path

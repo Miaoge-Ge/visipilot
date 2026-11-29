@@ -102,6 +102,11 @@ public:
   void cut();
   void paste();
 
+  // Editing helpers used by keyboard shortcuts and headless editor checks.
+  void trimTrailingWhitespace();
+  void selectWordAtCursor();
+  void smartHome(bool extendSelection = false);
+
 signals:
   void imagePathChanged(const QString& path);
 

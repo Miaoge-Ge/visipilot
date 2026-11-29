@@ -295,6 +295,9 @@ public:
    * @return 成功为空；后端/锁/超时/中止错误见文件头。
    */
   Result<void> type_text(std::string_view utf8);
+  [[nodiscard]] bool native_pixel_coordinates() const noexcept { return platform_.screen->native_pixel_coordinates(); }
+  Result<void> paste(std::string_view utf8);
+  Result<void> wheel(int delta);
 
   /**
    * @brief 敲一下组合键。

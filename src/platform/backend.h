@@ -102,6 +102,8 @@ public:
   virtual Result<Image> capture(const Rect& area) = 0;
 
   /// @brief 当前光标位置（逻辑坐标）。
+  [[nodiscard]] virtual bool native_pixel_coordinates() const noexcept { return false; }
+
   [[nodiscard]] virtual Point cursor_position() const = 0;
 
   /// @brief 把光标移动到 `point`。
@@ -171,6 +173,7 @@ public:
    * @return 成功为空；被 UIPI 拦截返回 `InputBlocked`。
    */
   virtual Result<void> text(std::string_view utf8) = 0;
+  virtual Result<void> paste(std::string_view utf8) = 0;
 
   /// @brief 按下并抬起整个组合键（修饰键先按下、最后抬起）。
   virtual Result<void> key(const KeyCombo& combo) = 0;

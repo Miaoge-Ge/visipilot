@@ -406,6 +406,20 @@ Result<void> AutomationActor::scroll(Point point, int delta)
                       wait);
 }
 
+Result<void> AutomationActor::paste(std::string_view utf8)
+{
+  return submit<void>([this, text = std::string(utf8)] { return platform_.input->paste(text); });
+}
+
+Result<void> AutomationActor::wheel(int delta)
+{
+  const auto delay = timing_snapshot().scroll_delay;
+  return submit<void>([this, delta, delay]() -> Result<void> {
+    if (!sleep_interruptible(delay)) return aborted_error();
+    return platform_.screen->scroll(platform_.screen->cursor_position(), delta);
+  }, command_wait(delay));
+}
+
 Result<void> AutomationActor::type_text(std::string_view utf8)
 {
   // 拷贝进任务：调用方的 string_view 不必活到命令真正执行（排队期间可能已失效）。

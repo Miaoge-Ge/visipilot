@@ -63,6 +63,7 @@
 #include <QToolBar>
 #include <QToolButton>
 #include <QTreeView>
+#include <QTreeWidget>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -343,7 +344,33 @@ int runEditorSelfTest(const QString& screenshotPath)
     checks.check(editing.toPlainText() == QStringLiteral("if x:\n    "),
                  QStringLiteral("Enter keeps Python indentation"));
 
-    editing.setPlainText(QStringLiteral("alpha"));
+    editing.setScriptText(QStringLiteral("  alpha  \n\tbeta\t"));
+    QTextCursor wordCursor = editing.textCursor();
+    wordCursor.setPosition(3);
+    editing.setTextCursor(wordCursor);
+    sendKey(Qt::Key_Space, Qt::ControlModifier | Qt::ShiftModifier);
+    checks.check(editing.textCursor().selectedText() == QStringLiteral("alpha"),
+                 QStringLiteral("Ctrl+Shift+Space selects the word under the cursor"));
+    editing.setScriptText(editing.scriptText());
+    checks.check(editing.textCursor().selectedText() == "alpha", QStringLiteral("refresh keeps the selected word"));
+    editing.trimTrailingWhitespace();
+    checks.check(editing.scriptText() == QStringLiteral("  alpha\n\tbeta"),
+                 QStringLiteral("trimTrailingWhitespace removes only line-end spaces"));
+    editing.setScriptText(QStringLiteral("    nested"));
+    QTextCursor homeCursor = editing.textCursor();
+    homeCursor.movePosition(QTextCursor::End);
+    editing.setTextCursor(homeCursor);
+    QKeyEvent home(QEvent::KeyPress, Qt::Key_Home, Qt::NoModifier);
+    QApplication::sendEvent(&editing, &home);
+    checks.check(editing.textCursor().positionInBlock() == 4,
+                 QStringLiteral("Home jumps to the first non-space column"));
+    QApplication::clipboard()->setText(QStringLiteral("plain clipboard text"));
+    editing.setScriptText(QString());
+    editing.paste();
+    checks.check(editing.toPlainText() == QStringLiteral("plain clipboard text"),
+                 QStringLiteral("paste accepts ordinary text clipboard data"));
+
+
     const int fontBefore = editing.font().pointSize();
     sendKey(Qt::Key_Equal, Qt::ControlModifier);
     checks.check(editing.font().pointSize() > fontBefore,
@@ -520,6 +547,20 @@ int runEditorSelfTest(const QString& screenshotPath)
       reopened.undo();
       checks.check(reopened.scriptText() == original, QStringLiteral("replace all undoes in one operation"));
     }
+  }
+  {
+    Editor exactSource;
+    const auto source = QStringLiteral("click(Pattern( '图.png' ).similar(0.843))\nprint('a.png', 'b.png')\n");
+    exactSource.setScriptText(source);
+    const auto path = root.filePath(QStringLiteral("preserved.py"));
+    checks.check(exactSource.saveToFile(path, &error) && readTextFile(path) == source,
+                 QStringLiteral("saving inline previews preserves quotes, spaces and threshold precision"));
+    exactSource.setScriptText(QString());
+    exactSource.insertImageFile(secondImage);
+    exactSource.insertImageFile(secondImage);
+    const QString two = exactSource.scriptText();
+    checks.check(exactSource.imageObjectCount() == 2 && two.count(QFileInfo(secondImage).fileName()) == 2,
+                 QStringLiteral("adjacent identical screenshots both survive serialization"));
   }
   const int renamePosition = reopened.firstImagePosition();
   checks.check(
@@ -729,8 +770,8 @@ int runEditorSelfTest(const QString& screenshotPath)
   parserEditor.setScriptText(parsedDefault);
   checks.check(parserEditor.imageSettingsAt(parserEditor.firstImagePosition()).isDefault(),
                QStringLiteral("Pattern with defaults is parsed as defaults"));
-  checks.check(parserEditor.scriptText() == QStringLiteral("\"图片 目录/截图 01.png\"\n"),
-               QStringLiteral("Pattern with defaults serializes as a bare string"));
+  checks.check(parserEditor.scriptText() == parsedDefault,
+               QStringLiteral("unmodified explicit Pattern constructor survives saving"));
 
   // Pattern mentions inside comments, docstrings and plain strings stay text.
   const QString ignoredPatterns = QStringLiteral("# Pattern(\"注释.png\").similar(0.9)\n"
@@ -1725,6 +1766,36 @@ int runWindowSelfTest()
                                       QStringLiteral("blank"), &projectError) &&
                      activeFile() == projectRoot.filePath(QStringLiteral("Explicit.VPT/main.py")),
                  QStringLiteral("explicit .vpt suffix is accepted without duplication"));
+    auto* checkAction = window.findChild<QAction*>("actionCheckProject");
+    checks.check(checkAction != nullptr, QStringLiteral("native project exposes diagnostics action"));
+    if (checkAction)
+    {
+      const auto fixture = projectRoot.filePath("Explicit.VPT/broken.py");
+      checks.check(writeTextFile(fixture, "if :\n"), QStringLiteral("diagnostic fixture saved"));
+      checkAction->trigger();
+      auto* results = window.findChild<QTreeWidget*>("diagnosticsResults");
+      auto* filter = window.findChild<QLineEdit*>("diagnosticsFilter");
+      auto* rerun = window.findChild<QPushButton*>("diagnosticsRerun");
+      QElapsedTimer timer;
+      timer.start();
+      while (rerun && !rerun->isEnabled() && timer.elapsed() < 10000)
+      {
+        QApplication::processEvents(QEventLoop::AllEvents, 50);
+        QThread::msleep(5);
+      }
+      checks.check(results && results->topLevelItemCount() > 0 && rerun && rerun->isEnabled(),
+                   QStringLiteral("diagnostic subprocess completes with rows"));
+      if (results && results->topLevelItemCount() && filter)
+      {
+        auto* row = results->topLevelItem(0);
+        checks.check(row->text(0) == "error" && row->text(1).contains("broken.py:1"),
+                     QStringLiteral("issues display severity and source coordinates"));
+        filter->setText("irrelevant");
+        checks.check(row->isHidden(), QStringLiteral("filter hides unrelated issues"));
+        filter->setText("BROKEN.PY");
+        checks.check(!row->isHidden(), QStringLiteral("filter matches a source filename case-insensitively"));
+      }
+    }
     window.close();
   }
   QCoreApplication::setApplicationName(previousApplicationName);

@@ -130,10 +130,10 @@ def check_injected_type_and_pattern() -> None:
     with tempfile.TemporaryDirectory() as directory:
         script = os.path.join(directory, "injected_type.py")
         with open(script, "w", encoding="utf-8") as handle:
-            handle.write("print(callable(type), type.__name__, Pattern.__name__)\n")
+            handle.write("print(callable(type), type(Key.ESC), Pattern.__name__)\n")
         completed = _run(["-m", "visipilot.runner", script], directory)
         assert completed.returncode == 0, (completed.returncode, completed.stderr)
-        assert completed.stdout.splitlines()[-1] == "True type_text Pattern", completed.stdout
+        assert completed.stdout.splitlines()[-1] == "True None Pattern", completed.stdout
 
 
 def check_script_name_is_main() -> None:
@@ -290,7 +290,7 @@ def check_log_path_and_script_collision() -> None:
         script = Path(directory, "project", "main.py")
         script.parent.mkdir()
         source = ('import os, visipilot\nfrom pathlib import Path\n'
-                  'visipilot.capture = lambda path: Path(path).touch()\n'
+                  'visipilot.capture = lambda path: Path(path).write_bytes(b"image")\n'
                   'raise RuntimeError("test")\n')
         script.write_text(source, encoding="utf-8")
         result = _run(["-m", "visipilot.runner", "--log-file", str(script), str(script)], directory)
@@ -300,7 +300,7 @@ def check_log_path_and_script_collision() -> None:
         assert result.returncode == 1, result
         log = Path(directory, "logs", "run.log").read_text(encoding="utf-8")
         assert f"cwd {script.parent}" in log and "exit 1" in log, log
-        assert Path(directory, "logs", "run-failure.png").is_file(), log
+        assert list(Path(directory, "logs").glob("run-failure-*.png")), log
 
 
 def check_exit_diagnostics() -> None:
@@ -315,7 +315,25 @@ def check_exit_diagnostics() -> None:
             assert text in log and f"exit {code}" in log, log
 
 
+def check_repeatable_run_logs() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        script = Path(directory, "main.py")
+        script.write_text('raise RuntimeError("expected")', encoding="utf-8")
+        args = ["-m", "visipilot.runner", "--no-failure-screenshot", "--log-file=run.log", str(script), "secret_argument"]
+        for _ in range(2):
+            assert _run(args, directory).returncode == 1
+        text = Path(directory, "run.log").read_text(encoding="utf-8")
+        assert text.count("duration_ms ") == 2 and text.count("exit 1") == 2, text
+        assert "secret_argument" not in text and not list(Path(directory).glob("*.png"))
+        for invalid in [["--log-file="], ["--log-file", "--quiet"], ["--verbose", "--quiet"], ["--log-file=helper.py"], ["--log-file=visipilot.json"]]:
+            assert _run(["-m", "visipilot.runner", *invalid, str(script)], directory).returncode == 2
+        fake = Path(directory, "not-python.txt")
+        fake.write_text('raise SystemExit(42)')
+        assert _run(["-m", "visipilot.runner", str(fake)], directory).returncode == 2
+
+
 def main() -> int:
+    check("repeatable_run_logs", check_repeatable_run_logs)
     check("project_and_assets", check_project_and_assets)
     check("native_project_entry", check_native_project_entry)
     check("embedded_state", check_embedded_state)

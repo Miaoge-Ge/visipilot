@@ -8,6 +8,7 @@
  * 错误码——架构 §8 要求"检测并返回 InputBlocked，不静默失败"。
  */
 
+#include <cstring>
 #include "platform/win32/input/win32_input.h"
 
 #include <algorithm>
@@ -141,6 +142,39 @@ Result<void> Win32InputSink::text(std::string_view utf8)
   }
 
   return {};
+}
+
+Result<void> Win32InputSink::paste(std::string_view utf8)
+{
+  if (utf8.empty()) return {};
+  if (utf8.find('\0') != utf8.npos) return Error{ErrorCode::InvalidArgument, "clipboard text contains NUL"};
+  const auto wide = utf8_to_utf16(utf8);
+  if (!wide) return wide.error();
+  const auto bytes = (wide.value().size() + 1) * sizeof(char16_t);
+  const auto memory = GlobalAlloc(GMEM_MOVEABLE, bytes);
+  if (!memory) return Error{ErrorCode::InputBlocked, "cannot allocate clipboard text"};
+  void* data = GlobalLock(memory);
+  if (!data)
+  {
+    GlobalFree(memory);
+    return Error{ErrorCode::InputBlocked, "cannot lock clipboard text"};
+  }
+  std::memcpy(data, wide.value().c_str(), bytes);
+  GlobalUnlock(memory);
+  const HWND owner = CreateWindowExW(0, L"STATIC", nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
+  bool published = false;
+  if (owner && OpenClipboard(owner))
+  {
+    published = EmptyClipboard() && SetClipboardData(CF_UNICODETEXT, memory);
+    CloseClipboard();
+  }
+  if (owner) DestroyWindow(owner);
+  if (!published)
+  {
+    GlobalFree(memory);
+    return Error{ErrorCode::InputBlocked, "cannot write Windows clipboard"};
+  }
+  return key(KeyCombo{{"CTRL", "V"}});
 }
 
 Result<void> Win32InputSink::key(const KeyCombo& combo)

@@ -16,6 +16,8 @@
 #pragma once
 
 #include "core/geometry.h"
+#include <cmath>
+#include <limits>
 
 namespace visipilot
 {
@@ -30,6 +32,20 @@ struct Match
 
   /// @brief 相似度分数，clamp 到 [0, 1]；越大越像。
   double score = 0.0;
+
+  double units_per_dip = 1.0;
+
+  /// The editor stores target offsets relative to the match centre.
+  [[nodiscard]] Point target(Offset offset = {}) const noexcept
+  {
+    const auto center = rect.center();
+    const auto shifted = [this](int coordinate, int delta) {
+      const auto value = coordinate + std::round(delta * units_per_dip);
+      return static_cast<int>(std::clamp(value, double(std::numeric_limits<int>::min()),
+                                          double(std::numeric_limits<int>::max())));
+    };
+    return {shifted(center.x, offset.dx), shifted(center.y, offset.dy)};
+  }
 
   constexpr bool operator==(const Match&) const = default;
 };

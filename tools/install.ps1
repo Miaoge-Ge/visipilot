@@ -22,7 +22,7 @@
 .PARAMETER Quiet
   Suppress progress output.
 #>
-[CmdletBinding()]
+[CmdletBinding(SupportsShouldProcess)]
 param(
   [string]$InstallDir = (Join-Path $env:LOCALAPPDATA "Programs\VisiPilot"),
   [switch]$DesktopShortcut,
@@ -70,39 +70,65 @@ if (-not $Quiet)
 if ($sourceFull.StartsWith($targetFull + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'InstallDir must not contain the package.' }
 . (Join-Path $source 'tools/package_files.ps1')
 Assert-InstallRoot $targetFull
+if (-not $PSCmdlet.ShouldProcess($targetFull, "Install VisiPilot $version")) { return }
 $receipt = Resolve-PayloadPath $targetFull '.visipilot-install.json'
 $ownsPath = $false
 if (Test-Path -LiteralPath $receipt) {
   $previous = Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
   if ($previous.product -ne 'VisiPilot' -or $previous.location -ne $targetFull) { throw 'Install receipt belongs to a different location.' }
+  Assert-ReceiptInventory $previous $targetFull
   $ownsPath = [bool]$previous.ownsPath
 }
 $index = Read-PayloadIndex $source
+if ($index.version -ne $version) { throw "Build information ($version) and file inventory ($($index.version)) disagree." }
 $indexName = 'package-files.json'
 $entries = @($index.files) + @([pscustomobject]@{ path = $indexName; sha256 = (Get-FileHash -LiteralPath (Join-Path $source $indexName)).Hash })
 if ((Test-Path -LiteralPath $targetFull) -and (Get-ChildItem -LiteralPath $targetFull -Force | Select-Object -First 1) -and
     -not ((Test-Path -LiteralPath (Join-Path $targetFull 'VisiPilot.exe')) -and (Test-Path -LiteralPath (Join-Path $targetFull 'BUILD-INFO.txt')))) {
   throw 'InstallDir is occupied by another application or user files.'
 }
-New-Item -ItemType Directory -Force -Path $targetFull | Out-Null
 $backup = Join-Path $targetFull ('.visipilot-backup-' + [guid]::NewGuid().ToString('N'))
 foreach ($entry in $entries) {
   $sourceFile = Resolve-PayloadPath $source $entry.path
   if ((Get-FileHash -LiteralPath $sourceFile).Hash -ne $entry.sha256) { throw "Package file differs from inventory: $sourceFile" }
-  $null = Resolve-PayloadPath $targetFull $entry.path
+  $destination = Resolve-PayloadPath $targetFull $entry.path
+  if ([IO.Directory]::Exists($destination)) { throw "An existing directory occupies the package file path: $destination" }
 }
-foreach ($entry in $entries) {
-  $target = Resolve-PayloadPath $targetFull $entry.path
-  if (Test-Path -LiteralPath $target) {
-    if ((Get-FileHash -LiteralPath $target).Hash -eq $entry.sha256) { continue }
-    $saved = Join-Path $backup $entry.path
-    [IO.Directory]::CreateDirectory((Split-Path -Parent $saved)) | Out-Null
-    [IO.File]::Copy($target, $saved)
+[IO.Directory]::CreateDirectory($targetFull) | Out-Null
+$applied = [Collections.Generic.List[object]]::new()
+try {
+  foreach ($entry in $entries) {
+    $target = Resolve-PayloadPath $targetFull $entry.path
+    $existed = [IO.File]::Exists($target)
+    if ($existed -and (Get-FileHash -LiteralPath $target).Hash -eq $entry.sha256) { continue }
+    $parent = Split-Path -Parent $target
+    [IO.Directory]::CreateDirectory($parent) | Out-Null
+    $staged = Join-Path $parent ('.visipilot-stage-' + [guid]::NewGuid().ToString('N'))
+    try {
+      [IO.File]::Copy((Resolve-PayloadPath $source $entry.path), $staged)
+      if ((Get-FileHash -LiteralPath $staged).Hash -ne $entry.sha256) { throw "Staged file verification failed: $target" }
+      $saved = $null
+      if ($existed) {
+        $saved = Join-Path $backup $entry.path
+        [IO.Directory]::CreateDirectory((Split-Path -Parent $saved)) | Out-Null
+        [IO.File]::Replace($staged, $target, $saved)
+      } else {
+        [IO.File]::Move($staged, $target)
+      }
+      $applied.Add([pscustomobject]@{ target = $target; saved = $saved })
+    } finally {
+      if ([IO.File]::Exists($staged)) { [IO.File]::Delete($staged) }
+    }
   }
-  [IO.Directory]::CreateDirectory((Split-Path -Parent $target)) | Out-Null
-  [IO.File]::Copy((Join-Path $source $entry.path), $target, $true)
+} catch {
+  for ($i = $applied.Count - 1; $i -ge 0; $i--) {
+    $change = $applied[$i]
+    if ($change.saved) { [IO.File]::Copy($change.saved, $change.target, $true) }
+    else { [IO.File]::Delete($change.target) }
+  }
+  throw
 }
-if (Test-Path -LiteralPath $backup) { Write-Host "Previous file versions: $backup" }
+if (-not $Quiet -and (Test-Path -LiteralPath $backup)) { Write-Host "Previous file versions: $backup" }
 
 $exe = Join-Path $targetFull "VisiPilot.exe"
 if (-not $NoShortcuts) {
@@ -159,12 +185,12 @@ if ($AddToPath)
   }
 }
 
-[ordered]@{ product = 'VisiPilot'; location = $targetFull; ownsPath = $ownsPath } |
+[ordered]@{ product = 'VisiPilot'; location = $targetFull; ownsPath = $ownsPath; inventorySha256 = (Get-FileHash -LiteralPath (Join-Path $targetFull $indexName)).Hash } |
   ConvertTo-Json | Set-Content -LiteralPath $receipt -Encoding UTF8
 
 if (-not $Quiet)
 {
   Write-Host "Installed VisiPilot $version"
-  Write-Host "Start menu: VisiPilot.lnk"
+  if (-not $NoShortcuts) { Write-Host "Start menu: VisiPilot.lnk" }
   Write-Host "Uninstall:  $targetFull\uninstall.ps1"
 }

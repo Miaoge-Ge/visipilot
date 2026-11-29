@@ -71,6 +71,8 @@ from _visipilot import (
     wait_vanish,
 )
 
+from .script_api import Key, WHEEL, exist, exists, getAutoWaitTimeout, setAutoWaitTimeout, typeInput, wait, waitVanish, wheel
+
 __version__ = version()
 sleep = _time.sleep
 
@@ -79,6 +81,9 @@ sleep = _time.sleep
 # ---------------------------------------------------------------------------
 
 _COMMON = [
+    "WHEEL",
+    "wheel",
+    "exist",
     "FindFailed",
     "NotInitialized",
     "Color",
@@ -129,6 +134,10 @@ _NATIVE_ONLY = [
 ]
 
 _COMPAT_ONLY = [
+    "setAutoWaitTimeout",
+    "getAutoWaitTimeout",
+    "hower",
+    "findInImage",
     "clickAt",
     "doubleClick",
     "dragDrop",
@@ -150,6 +159,10 @@ _COMPAT_NAMES = set(_COMMON) | set(_COMPAT_ONLY)
 # Keep the real objects so configure_api() can switch back and forth.
 _NATIVE_VALUES = {name: globals()[name] for name in _NATIVE_ONLY}
 _COMPAT_VALUES = {
+    "setAutoWaitTimeout": setAutoWaitTimeout,
+    "getAutoWaitTimeout": getAutoWaitTimeout,
+    "hower": hover,
+    "findInImage": find_in_image,
     "clickAt": click_at,
     "doubleClick": double_click,
     "dragDrop": drag_drop,
@@ -160,9 +173,9 @@ _COMPAT_VALUES = {
     "moveTo": move_to,
     "rightClick": right_click,
     "scrollAt": scroll_at,
-    "type": type_text,
+    "type": typeInput,
     "typeText": type_text,
-    "waitVanish": wait_vanish,
+    "waitVanish": waitVanish,
 }
 
 

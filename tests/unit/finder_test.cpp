@@ -812,3 +812,10 @@ TEST_CASE("Finder: chroma distinguishes button states and edge tolerates reverse
   REQUIRE(match);
   CHECK(match.value().front().rect == Rect{110, 48, 40, 30});
 }
+
+TEST_CASE("Match target follows the editor's signed centre-relative offset", "[finder][target]")
+{
+  const Match match{Rect{-100, 12, 41, 18}, 0.9};
+  CHECK(match.target() == visipilot::Point{-80, 21});
+  CHECK(match.target({4, -7}) == visipilot::Point{-76, 14});
+}

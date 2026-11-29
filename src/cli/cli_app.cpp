@@ -24,6 +24,7 @@
  */
 
 #include "cli/cli_app.h"
+#include "cli/python_process.h"
 
 #include <algorithm>
 #include <process.h>
@@ -1108,102 +1109,85 @@ int command_capture(const CaptureOptions& options, bool json, const std::string&
   return kExitSuccess;
 }
 
-std::wstring quote_windows_arg(const std::wstring& value)
+std::wstring python_executable(const std::string& option)
 {
-  if (!value.empty() && value.find_first_of(L" \t\"") == std::wstring::npos)
+  if (!option.empty()) return path_from_utf8(option).wstring();
+  const auto* configured = _wgetenv(L"VISIPILOT_PYTHON_EXE");
+  return configured && *configured ? configured : L"python";
+}
+
+// Resolve installed and build-tree layouts against this executable, independent
+// of the terminal's working directory. Honour the launcher's explicit override.
+fs::path python_package_root(const fs::path& required)
+{
+  std::vector<fs::path> candidates;
+  if (const auto* configured = _wgetenv(L"VISIPILOT_PYTHON_DIR"); configured && *configured)
+    candidates.emplace_back(configured);
+  std::wstring file(32768, L'\0');
+  const auto size = GetModuleFileNameW(nullptr, file.data(), static_cast<DWORD>(file.size()));
+  if (size && size < file.size())
   {
-    return value;
+    file.resize(size);
+    const auto parent = fs::path(file).parent_path().parent_path();
+    candidates.insert(candidates.end(), {parent, parent / "py", parent / "src" / "py"});
   }
-  std::wstring quoted = L"\"";
-  for (const wchar_t ch : value)
+  for (const auto& candidate : candidates)
   {
-    if (ch == L'"')
-    {
-      quoted += L'\\';
-    }
-    quoted += ch;
+    std::error_code error;
+    if (fs::is_regular_file(candidate / "visipilot" / required, error))
+      return fs::absolute(candidate);
   }
-  quoted += L'"';
-  return quoted;
+  return {};
 }
 
 int command_run(const RunOptions& options, bool json, std::ostream& out, std::ostream& err)
 {
   const auto entry = resolve_script_entry(path_from_utf8(options.script));
-  if (!entry)
-  {
-    return report_error(entry.error(), json, out, err);
-  }
-  const fs::path& script = entry.value();
-
-  std::string python = options.python;
-  if (python.empty())
-  {
-    if (const char* configured = std::getenv("VISIPILOT_PYTHON_EXE");
-        configured != nullptr && *configured != '\0')
-    {
-      python = configured;
-    }
-  }
-  if (python.empty())
-  {
-    python = "python";
-  }
-
-  std::wstring command = quote_windows_arg(fs::path(python).wstring());
-  command += L" -m visipilot.runner";
-  if (!options.log_file.empty())
-  {
-    command += L" --log-file ";
-    command += quote_windows_arg(fs::path(options.log_file).wstring());
-  }
-  command += L" ";
-  command += quote_windows_arg(fs::absolute(script).wstring());
-  for (const std::string& argument : options.args)
-  {
-    command += L" ";
-    command += quote_windows_arg(fs::path(argument).wstring());
-  }
-  if (json)
-  {
-    command += L" 2>&1";
-  }
-
-  int status = 0;
-  std::string captured;
-  if (json)
-  {
-    FILE* pipe = _wpopen(command.c_str(), L"r");
-    if (pipe == nullptr)
-    {
-      return report_error(Error{ErrorCode::ScriptError,
-                                "could not launch python: " + python},
-                          true, out, err);
-    }
-    char buffer[4096];
-    std::size_t count = 0;
-    while ((count = std::fread(buffer, 1, sizeof buffer, pipe)) > 0)
-    {
-      captured.append(buffer, count);
-    }
-    status = _pclose(pipe);
-  }
+  if (!entry) return report_error(entry.error(), json, out, err);
+  const auto script = fs::absolute(entry.value());
+  const auto root = python_package_root("runner.py");
+  std::vector<std::wstring> args{L"-X", L"utf8"};
+  if (root.empty()) args.insert(args.end(), {L"-m", L"visipilot.runner"});
   else
-  {
-    status = _wsystem(command.c_str());
-  }
-
+    args.insert(args.end(), {L"-P", L"-c", L"import runpy,sys;sys.path.insert(0,sys.argv.pop(1));"
+                            L"runpy.run_module('visipilot.runner',run_name='__main__',alter_sys=True)",
+                            root.wstring()});
+  if (!options.log_file.empty())
+    args.insert(args.end(), {L"--log-file", fs::absolute(path_from_utf8(options.log_file)).wstring()});
+  args.emplace_back(L"--");
+  args.push_back(script.wstring());
+  for (const auto& argument : options.args) args.push_back(path_from_utf8(argument).wstring());
+  const auto child = launch_python(python_executable(options.python), args, json);
+  if (!child.error.empty())
+    return report_error(Error{ErrorCode::ScriptError, child.error}, json, out, err);
   if (json)
   {
-    Json body = Json::object();
-    body["ok"] = status == 0;
-    body["exit_code"] = status;
-    body["script"] = path_to_utf8(script);
-    body["output"] = captured;
+    const Json body{{"ok", child.exit_code == 0}, {"exit_code", child.exit_code},
+                    {"script", path_to_utf8(script)}, {"output", child.output},
+                    {"output_truncated", child.truncated}};
     out << body.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << '\n';
-    return status == 0 ? kExitSuccess : status;
   }
-  return status;
+  return child.exit_code;
+}
+
+int command_check(const std::string& project, const std::string& python, bool json,
+                  std::ostream& out, std::ostream& err)
+{
+  const auto root = python_package_root("assets.py");
+  if (root.empty())
+    return report_error(Error{ErrorCode::ScriptError, "cannot locate visipilot/assets.py"}, json, out, err);
+  std::vector<std::wstring> args{L"-X", L"utf8", (root / "visipilot" / "assets.py").wstring(),
+                                 fs::absolute(path_from_utf8(project)).wstring()};
+  if (json) args.emplace_back(L"--json");
+  const auto child = launch_python(python_executable(python), args, true);
+  if (!child.error.empty())
+    return report_error(Error{ErrorCode::ScriptError, child.error}, json, out, err);
+  if (child.truncated)
+    return report_error(Error{ErrorCode::ScriptError, "project diagnostics exceed the 8 MiB output limit"}, json, out, err);
+  if (json && !Json::parse(child.output, nullptr, false).is_object())
+    return report_error(Error{ErrorCode::ScriptError, "invalid checker response: " + child.output}, true, out, err);
+  out << child.output;
+  return child.exit_code;
 }
 
 int command_templates(bool json, std::ostream& out)
@@ -1602,8 +1586,10 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
   capture->add_flag("--json", capture_options.json, "Output JSON");
 
   std::string check_project;
+  std::string check_python;
   bool check_json = false;
   CLI::App* check = app.add_subcommand("check", "Inspect saved Python and image assets without running the project");
+  check->add_option("--python", check_python, "Python executable (default: VISIPILOT_PYTHON_EXE or python)");
   check->add_option("project", check_project, ".vpt project directory")->required();
   check->add_flag("--json", check_json, "Print structured diagnostics");
   RunOptions run_options;
@@ -1716,22 +1702,7 @@ int run_cli_impl(const std::vector<std::string>& arguments, std::ostream& out, s
   }
   if (*check)
   {
-    std::wstring executable(32768, L'\0');
-    const auto length = GetModuleFileNameW(nullptr, executable.data(), static_cast<DWORD>(executable.size()));
-    executable.resize(length);
-    const auto parent = fs::path(executable).parent_path().parent_path();
-    auto helper = parent / "visipilot" / "assets.py";
-    if (!fs::is_regular_file(helper)) helper = parent / "py" / "visipilot" / "assets.py";
-    if (!fs::is_regular_file(helper)) return report_usage_error("cannot locate visipilot/assets.py", json || check_json, out, err);
-    const wchar_t* configured = _wgetenv(L"VISIPILOT_PYTHON_EXE");
-    const wchar_t* python = configured && *configured ? configured : L"python";
-    const auto path = quote_windows_arg(fs::absolute(path_from_utf8(check_project)).wstring());
-    const auto tool = quote_windows_arg(helper.wstring());
-    const auto arg0 = quote_windows_arg(python);
-    const wchar_t* args[] = {arg0.c_str(), tool.c_str(), path.c_str(), json || check_json ? L"--json" : nullptr, nullptr};
-    const auto status = _wspawnvp(_P_WAIT, python, args);
-    if (status < 0) return report_usage_error("cannot start Python", json || check_json, out, err);
-    return static_cast<int>(status);
+    return command_check(check_project, check_python, json || check_json, out, err);
   }
   if (*doctor)
   {

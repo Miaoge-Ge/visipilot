@@ -135,6 +135,11 @@ public:
 
   [[nodiscard]] std::vector<MonitorInfo> monitors() const override;
   Result<Image> capture(const Rect& area) override;
+  bool native_pixel_coordinates() const noexcept override { return native_pixels_; }
+  void use_native_pixels() noexcept { native_pixels_ = true; }
+private:
+  bool native_pixels_ = false;
+public:
   [[nodiscard]] Point cursor_position() const override;
   Result<void> move_to(Point point) override;
   Result<void> mouse_down(Point point, MouseButton mouse_button) override;
@@ -198,6 +203,7 @@ class FakeInputSink final : public InputSink
 {
 public:
   Result<void> text(std::string_view utf8) override;
+  Result<void> paste(std::string_view utf8) override { return text(utf8); }
   Result<void> key(const KeyCombo& combo) override;
   Result<void> key_down(const KeyCombo& combo) override;
   Result<void> key_up(const KeyCombo& combo) override;

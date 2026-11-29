@@ -8,7 +8,7 @@ regardless of the process-wide ``VISIPILOT_API`` setting.
 from __future__ import annotations
 
 import visipilot as sikuli
-from _visipilot import type_text
+from visipilot.script_api import typeInput as type_text
 
 # Build the shim from the preserved aliases, independently of the naming
 # surface chosen by a host application importing visipilot in this process.

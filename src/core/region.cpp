@@ -326,6 +326,7 @@ Result<Match> Region::find_once(const Pattern& pattern)
   // Finder::find 成功时保证恰好一个元素（docs/07 Step 9：0 个走 NotFound）。
   Match match = matches.front();
   match.rect = to_logical_rect(match.rect, shot);
+  match.units_per_dip = static_cast<double>(shot.logical_dpi) / kDefaultDpi;
   return match;
 }
 
@@ -337,6 +338,7 @@ Result<std::vector<Match>> Region::find_all_once(const Pattern& pattern)
   for (Match& match : matches)
   {
     match.rect = to_logical_rect(match.rect, shot);
+    match.units_per_dip = static_cast<double>(shot.logical_dpi) / kDefaultDpi;
   }
   return matches;
 }
@@ -606,7 +608,7 @@ Result<void> Region::paste(std::string_view utf8)
   {
     return clicked;
   }
-  return screen_->actor().type_text(utf8);
+  return screen_->actor().paste(utf8);
 }
 
 Result<void> Region::keyDown(const platform::KeyCombo& combo)

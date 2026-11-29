@@ -132,7 +132,15 @@ Result<ScreenImage> Screen::capture(const Rect& area)
     return Error{ErrorCode::InvalidArgument, "capture area is empty"};
   }
 
-  VISIPILOT_TRY(auto image, actor_->capture(area));
+  Rect request = area;
+  if (actor_->native_pixel_coordinates() && !monitors_.empty())
+  {
+    Rect desktop = monitors_.front().bounds;
+    for (const auto& monitor : monitors_) desktop = desktop.union_with(monitor.bounds);
+    request = area.intersect(desktop);
+    if (request.empty()) return Error{ErrorCode::ScreenUnavailable, "capture area is outside the desktop"};
+  }
+  VISIPILOT_TRY(auto image, actor_->capture(request));
   if (image.empty())
   {
     // 真实后端自己会把空帧映射成 CaptureFailed；这里再兜一层，让假后端/未来后端也不会
@@ -142,8 +150,12 @@ Result<ScreenImage> Screen::capture(const Rect& area)
 
   ScreenImage shot;
   shot.image = std::move(image);
-  shot.logical_rect = logical_rect_for(area, shot.image);
-  shot.logical_dpi = kDefaultDpi;
+  // A DPI-aware Win32 process already uses native desktop pixels for capture
+  // and input. DPI still describes the template scale, not the cursor origin.
+  shot.logical_dpi = actor_->native_pixel_coordinates() ? shot.image.dpi() : kDefaultDpi;
+  shot.logical_rect = actor_->native_pixel_coordinates()
+                          ? Rect{request.x, request.y, shot.image.size().w, shot.image.size().h}
+                          : logical_rect_for(request, shot.image);
   return shot;
 }
 

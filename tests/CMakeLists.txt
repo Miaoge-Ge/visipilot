@@ -96,7 +96,15 @@ set_tests_properties(cli.unknown_argument PROPERTIES TIMEOUT 30)
 # `visipilot` is importable because src/py copies the package next to _visipilot.pyd;
 # the fake backend keeps `initialize()` off the real desktop.
 if(TARGET visipilot_py AND Python3_Interpreter_FOUND)
-  foreach(visipilot_python_test basic runner sikuli_shim assets)
+  if(WIN32)
+    add_test(NAME cli.python_process
+      COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/cli/test_process_cli.py"
+              --cli $<TARGET_FILE:visipilot_cli>)
+    get_filename_component(VISIPILOT_COMPILER_BIN "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    set_tests_properties(cli.python_process PROPERTIES TIMEOUT 120
+      ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${VISIPILOT_COMPILER_BIN}")
+  endif()
+  foreach(visipilot_python_test basic runner sikuli_shim assets script_api)
     add_test(
       NAME python.${visipilot_python_test}
       COMMAND ${CMAKE_COMMAND} -E env

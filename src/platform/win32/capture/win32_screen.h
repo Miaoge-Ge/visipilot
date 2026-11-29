@@ -153,6 +153,7 @@ public:
    * `GetCursorPos` 失败（如调用线程在另一个桌面）时返回 `{0, 0}`：接口没有错误
    * 通道，而这里返回一个"合法但不真实"的坐标比抛异常更符合平台层的约定。
    */
+  [[nodiscard]] bool native_pixel_coordinates() const noexcept override { return true; }
   [[nodiscard]] Point cursor_position() const override;
 
   /**

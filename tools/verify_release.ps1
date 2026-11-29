@@ -37,8 +37,27 @@ function Check([string]$name, [bool]$condition, [string]$detail = "")
 
 function Run([string]$exe, [string[]]$arguments)
 {
-  $output = & $exe @arguments 2>&1
-  return [pscustomobject]@{ Code = $LASTEXITCODE; Output = ($output -join "`n") }
+  $start = [Diagnostics.ProcessStartInfo]::new()
+  $start.FileName = $exe
+  $start.WorkingDirectory = $temp
+  $start.UseShellExecute = $false
+  $start.RedirectStandardOutput = $true
+  $start.RedirectStandardError = $true
+  foreach ($argument in $arguments) { $start.ArgumentList.Add($argument) }
+  $start.Environment['QT_QPA_PLATFORM'] = 'offscreen'
+  $start.Environment['PYTHONDONTWRITEBYTECODE'] = '1'
+  $start.Environment['VISIPILOT_BACKEND'] = 'fake'
+  $start.Environment['PATH'] = (Join-Path $package 'bin') + ';' + $env:PATH
+  $process = [Diagnostics.Process]::Start($start)
+  try {
+    $stdout = $process.StandardOutput.ReadToEndAsync()
+    $stderr = $process.StandardError.ReadToEndAsync()
+    if (-not $process.WaitForExit(30000)) {
+      $process.Kill($true)
+      throw "Release smoke timed out after 30 seconds: $exe"
+    }
+    return [pscustomobject]@{ Code = $process.ExitCode; Output = ($stdout.GetAwaiter().GetResult() + $stderr.GetAwaiter().GetResult()).Trim() }
+  } finally { $process.Dispose() }
 }
 
 Check "zip exists" (Test-Path -LiteralPath $Zip) $Zip
@@ -77,6 +96,18 @@ $temp = Join-Path $env:TEMP ("visipilot-verify-" + [guid]::NewGuid().ToString("N
 New-Item -ItemType Directory -Force -Path $temp | Out-Null
 try
 {
+  $archive = [IO.Compression.ZipFile]::OpenRead($Zip)
+  try {
+    $prefix = [IO.Path]::GetFileNameWithoutExtension($Zip) + '/'
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($entry in $archive.Entries) {
+      $name = $entry.FullName.Replace('\', '/')
+      if (-not $name.StartsWith($prefix, [StringComparison]::Ordinal) -or -not $seen.Add($name) -or
+          ($name.TrimEnd('/') -split '/') -match '^(\.|\.\.|)$|[. ]$|[:*?"<>|\x00-\x1f]') {
+        throw "Unexpected or ambiguous ZIP entry: $name"
+      }
+    }
+  } finally { $archive.Dispose() }
   Expand-Archive -LiteralPath $Zip -DestinationPath $temp -Force
   $package = Join-Path $temp ([IO.Path]::GetFileNameWithoutExtension($Zip))
   Check "package root" (Test-Path -LiteralPath $package) $package
@@ -117,26 +148,22 @@ try
     $expected = @{}
     foreach ($entry in $index.files) { $expected[$entry.path] = $entry.sha256 }
     $mismatches = @($actualFiles | Where-Object { $expected[[IO.Path]::GetRelativePath($package, $_.FullName).Replace('\','/')] -ne (Get-FileHash -LiteralPath $_.FullName).Hash })
-    Check 'payload inventory and hashes' ($index.product -eq 'VisiPilot' -and $index.version -eq $Version -and $expected.Count -eq $actualFiles.Count -and $mismatches.Count -eq 0)
+    Check 'payload inventory and hashes' ($index.product -eq 'VisiPilot' -and $index.version -eq $Version -and $index.files.Count -eq $expected.Count -and $expected.Count -eq $actualFiles.Count -and $mismatches.Count -eq 0)
   }
   if ($checks | Where-Object { -not $_.Ok }) { throw 'Package content check failed before launching binaries.' }
-  $env:QT_QPA_PLATFORM = 'offscreen'
-  $env:PYTHONDONTWRITEBYTECODE = '1'
-  $env:PATH = (Join-Path $package "bin") + ";" + $env:PATH
   $versionResult = Run (Join-Path $package "bin\visipilot.exe") @("version")
-  Check "engine version" ($versionResult.Code -eq 0 -and $versionResult.Output -match [regex]::Escape($Version)) $versionResult.Output
+  Check "engine version" ($versionResult.Code -eq 0 -and $versionResult.Output -match ('^visipilot ' + [regex]::Escape($Version) + '(?:\s|$)')) $versionResult.Output
   $ideVersion = Run (Join-Path $package "bin\visipilot-ide.exe") @("--version")
-  Check "IDE version" ($ideVersion.Code -eq 0 -and $ideVersion.Output -match [regex]::Escape($Version)) $ideVersion.Output
+  Check "IDE version" ($ideVersion.Code -eq 0 -and $ideVersion.Output -match ('(?:^|\s)' + [regex]::Escape($Version) + '$')) $ideVersion.Output
   $selfTest = Run (Join-Path $package "VisiPilot.exe") @("--self-test")
   Check "launcher self-test" ($selfTest.Code -eq 0)
   $examples = Run (Join-Path $package "bin\visipilot.exe") @("examples")
   Check "examples list" ($examples.Code -eq 0 -and $examples.Output -match "hello") $examples.Output
 
-  $env:PYTHONPATH = $package
-  $env:VISIPILOT_BACKEND = "fake"
-  $pythonCode = "import visipilot; print(visipilot.version()); print(visipilot.get_threads())"
-  $python = Run "python" @("-c", $pythonCode)
-  Check "python bindings" ($python.Code -eq 0 -and $python.Output -match [regex]::Escape($Version)) $python.Output.Trim()
+  $pythonCode = 'import pathlib,sys; root=pathlib.Path(sys.argv[1]); sys.path.insert(0,str(root)); import visipilot,_visipilot; assert all(pathlib.Path(m.__file__).resolve().is_relative_to(root) for m in (visipilot,_visipilot)); print(visipilot.version())'
+  $python = Run "python" @("-I", "-B", "-c", $pythonCode, $package)
+  Check "python bindings loaded from extracted package" ($python.Code -eq 0 -and $python.Output -eq $Version) $python.Output
+
 }
 finally
 {

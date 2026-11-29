@@ -58,6 +58,7 @@ namespace
 // Qt's standard clipboard formats (HTML/plain/ODF) do not carry the custom
 // inline-image char format, so a copy from one editor and paste into another
 // would drop the image. This private format carries the exact segment list.
+constexpr int kSourceLiteral = QTextFormat::UserProperty + 0x0C07;
 constexpr char kEditorSelectionMime[] = "application/x-visipilot-editor-selection";
 
 struct ImageSpan
@@ -656,7 +657,8 @@ bool Editor::loadFromFile(const QString& path, QString* errorMessage)
 
   const QByteArray prefix = file.peek(4);
   QTextStream stream(&file);
-  stream.setEncoding(QStringConverter::Utf8);
+  const auto detectedEncoding = QStringConverter::encodingForData(prefix);
+  stream.setEncoding(detectedEncoding.value_or(QStringConverter::Utf8));
   QString contents = trimmedBom(stream.readAll());
   const bool readOk = stream.status() == QTextStream::Ok;
   file.close();
@@ -694,6 +696,23 @@ bool Editor::loadFromFile(const QString& path, QString* errorMessage)
 bool Editor::saveToFile(const QString& path, QString* errorMessage)
 {
   QSaveFile file(path);
+  const QFileInfo targetInfo(path);
+  if (targetInfo.fileName().isEmpty())
+  {
+    if (errorMessage != nullptr)
+    {
+      *errorMessage = QStringLiteral("save path is empty");
+    }
+    return false;
+  }
+  if (!QDir().mkpath(targetInfo.absolutePath()))
+  {
+    if (errorMessage != nullptr)
+    {
+      *errorMessage = QStringLiteral("cannot create save directory: %1").arg(targetInfo.absolutePath());
+    }
+    return false;
+  }
   if (!file.open(QIODevice::WriteOnly))
   {
     if (errorMessage != nullptr)
@@ -749,7 +768,16 @@ QString Editor::scriptText() const
       const QTextCharFormat format = fragment.charFormat();
       if (format.objectType() == kInlineImageObjectType)
       {
-        text += InlineImageObject::expressionFor(InlineImageObject::settingsFromFormat(format));
+        const QString literal = format.hasProperty(kSourceLiteral)
+                                    ? format.property(kSourceLiteral).toString()
+                                    : InlineImageObject::expressionFor(InlineImageObject::settingsFromFormat(format));
+        // Qt can coalesce identical adjacent objects and ordinary typed characters
+        // into one fragment. Only the replacement characters represent images.
+        for (const auto ch : fragment.text())
+        {
+          if (ch == QChar::ObjectReplacementCharacter) text += literal;
+          else text += ch;
+        }
       }
       else
       {
@@ -762,6 +790,9 @@ QString Editor::scriptText() const
 
 void Editor::setScriptText(const QString& text)
 {
+  const QTextCursor oldCursor = textCursor();
+  const int oldPosition = oldCursor.position();
+  const int oldAnchor = oldCursor.anchor();
   const QString normalized = normalizedLineEndings(text);
   const QVector<ImageSpan> spans = findImageSpans(normalized);
 
@@ -779,7 +810,10 @@ void Editor::setScriptText(const QString& text)
     const ImageSpan& span = spans.at(index);
     cursor.setPosition(span.start);
     cursor.setPosition(span.start + span.length, QTextCursor::KeepAnchor);
-    insertImageObject(cursor, span.settings);
+    QTextCharFormat format;
+    InlineImageObject::applyToFormat(format, span.settings);
+    format.setProperty(kSourceLiteral, normalized.mid(span.start, span.length));
+    cursor.insertText(QString(QChar::ObjectReplacementCharacter), format);
   }
   cursor.endEditBlock();
 
@@ -788,7 +822,11 @@ void Editor::setScriptText(const QString& text)
   document()->setModified(false);
 
   setCurrentCharFormat(QTextCharFormat());
-  moveCursor(QTextCursor::Start);
+  QTextCursor restored(document());
+  const int last = document()->characterCount() - 1;
+  restored.setPosition(qMin(oldAnchor, last));
+  restored.setPosition(qMin(oldPosition, last), QTextCursor::KeepAnchor);
+  setTextCursor(restored);
   lineNumberArea_->update();
   highlightCurrentLine();
 }
@@ -802,7 +840,7 @@ int Editor::imageObjectCount() const
     {
       if (it.fragment().charFormat().objectType() == kInlineImageObjectType)
       {
-        ++count;
+        count += it.fragment().text().count(QChar::ObjectReplacementCharacter);
       }
     }
   }
@@ -1582,6 +1620,12 @@ void Editor::keyPressEvent(QKeyEvent* event)
   const bool control = modifiers.testFlag(Qt::ControlModifier);
   const bool shift = modifiers.testFlag(Qt::ShiftModifier);
   const bool alt = modifiers.testFlag(Qt::AltModifier);
+  if (!control && !alt && event->key() == Qt::Key_Home)
+  {
+    smartHome(shift);
+    event->accept();
+    return;
+  }
   if (control && shift && event->key() == Qt::Key_K)
   {
     deleteCurrentLine();
@@ -1648,6 +1692,18 @@ void Editor::keyPressEvent(QKeyEvent* event)
     event->accept();
     return;
   }
+  if (control && shift && !alt && event->key() == Qt::Key_Space)
+  {
+    selectWordAtCursor();
+    event->accept();
+    return;
+  }
+  if (control && alt && event->key() == Qt::Key_W)
+  {
+    trimTrailingWhitespace();
+    event->accept();
+    return;
+  }
   if (!control && !alt && !shift &&
       (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter))
   {
@@ -1671,12 +1727,63 @@ void Editor::keyPressEvent(QKeyEvent* event)
   QTextEdit::keyPressEvent(event);
 }
 
+void Editor::smartHome(bool extendSelection)
+{
+  QTextCursor cursor = textCursor();
+  const int start = cursor.block().position();
+  const QString line = cursor.block().text();
+  int first = 0;
+  while (first < line.size() && (line.at(first) == QLatin1Char(' ') || line.at(first) == QLatin1Char('\t')))
+  {
+    ++first;
+  }
+  const int target = cursor.positionInBlock() == first ? 0 : first;
+  cursor.setPosition(start + target, extendSelection ? QTextCursor::KeepAnchor : QTextCursor::MoveAnchor);
+  setTextCursor(cursor);
+}
+
+void Editor::selectWordAtCursor()
+{
+  QTextCursor cursor = textCursor();
+  cursor.select(QTextCursor::WordUnderCursor);
+  setTextCursor(cursor);
+}
+
+void Editor::trimTrailingWhitespace()
+{
+  if (isReadOnly()) return;
+  QTextCursor cursor(document());
+  cursor.beginEditBlock();
+  for (QTextBlock block = document()->begin(); block.isValid(); block = block.next())
+  {
+    const QString text = block.text();
+    int end = text.size();
+    while (end > 0 && (text.at(end - 1) == QLatin1Char(' ') || text.at(end - 1) == QLatin1Char('\t')))
+    {
+      --end;
+    }
+    if (end < text.size())
+    {
+      cursor.setPosition(block.position() + end);
+      cursor.setPosition(block.position() + text.size(), QTextCursor::KeepAnchor);
+      cursor.removeSelectedText();
+    }
+  }
+  cursor.endEditBlock();
+}
+
 void Editor::copy()
 {
+  const QTextCursor original = textCursor();
+  if (!original.hasSelection())
+  {
+    selectCurrentLine();
+  }
   if (QMimeData* data = createMimeDataFromSelection())
   {
     QApplication::clipboard()->setMimeData(data);
   }
+  setTextCursor(original);
 }
 
 void Editor::cut()
@@ -1699,6 +1806,11 @@ void Editor::paste()
   if (data != nullptr && canInsertFromMimeData(data))
   {
     insertFromMimeData(data);
+    return;
+  }
+  if (data != nullptr && data->hasText())
+  {
+    insertPlainText(data->text());
   }
 }
 

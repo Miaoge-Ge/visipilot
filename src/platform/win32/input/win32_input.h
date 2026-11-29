@@ -83,6 +83,7 @@ public:
    * @return 成功为空；非法 UTF-8 返回 `InvalidArgument`；注入被拦返回 `InputBlocked`。
    */
   Result<void> text(std::string_view utf8) override;
+  Result<void> paste(std::string_view utf8) override;
 
   /**
    * @brief 敲一下组合键：修饰键按下 → 主键按下 → 主键抬起 → 修饰键逆序抬起。

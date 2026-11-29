@@ -524,6 +524,31 @@ TEST_CASE("Region: find scales physical pixels by the frame DPI", "[region]")
   CHECK(match.value().score > 0.95);
 }
 
+TEST_CASE("Region: native desktop match and click stay in monitor pixels at fractional DPI", "[region][input]")
+{
+  for (const int dpi : {120, 144, 192})
+  {
+    FakeRig rig;
+    rig.backend->use_native_pixels();
+    rig.monitors.front().bounds = Rect{-300, -200, 500, 400};
+    rig.monitors.front().dpi = dpi;
+    rig.screen = std::make_unique<Screen>(*rig.actor, rig.settings, rig.monitors);
+    const auto tile = make_tile(20, 16, 0x2411U);
+    auto canvas = make_background(100, 80);
+    place(canvas, tile, 35, 20);
+    rig.stage(canvas, dpi);
+    auto region = rig.region(Rect{-310, -210, 110, 90});
+    auto found = region.find(Pattern{make_image(tile, dpi)});
+    REQUIRE(found);
+    CHECK(found.value().rect == Rect{-265, -180, 20, 16});
+    const auto point = found.value().target({8,-8});
+    const int offset = 8 * dpi / 96;
+    CHECK(point == Point{-255 + offset, -172 - offset});
+    REQUIRE(rig.actor->click(point, MouseButton::left, 1));
+    CHECK(std::get<MoveEvent>(rig.backend->events().front()) == MoveEvent{point});
+  }
+}
+
 TEST_CASE("Region: find reports NotFound, capture failure and template errors", "[region]")
 {
   FakeRig rig;
@@ -977,9 +1002,9 @@ TEST_CASE("Region: type and paste click first and then type", "[region]")
 
   // type_text 按 UTF-8 码点逐字符调用 text()（中文/emoji 各一段）。
   const std::vector<InputEvent>& typed = rig.input->events();
-  REQUIRE(typed.size() == 11U);
+  REQUIRE(typed.size() == 7U);
   const std::vector<std::string> expected = {"中", "文", "🙂", "a", "b", "c",
-                                             "p",  "a",  "s",  "t", "e"};
+                                             "paste"};
   for (std::size_t index = 0; index < expected.size(); ++index)
   {
     REQUIRE(std::holds_alternative<TextEvent>(typed[index]));

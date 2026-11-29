@@ -2,6 +2,34 @@
 
 VisiPilot 脚本是普通 Python 3。`python -m visipilot.runner script.py` 会在执行前自动初始化运行时，并把公开 API 注入脚本全局，因此可以直接写 `click(...)`，不需要 `from visipilot import *`，也不需要 `initialize()`。
 
+## 小驼峰脚本速查
+
+在 IDE 中运行下面的写法，图片换成工程里的实际素材。
+
+```python
+setAutoWaitTimeout(3)           # 当前运行的全局查找时间，秒
+hover("images/button.png")      # 也接受 hower(...)
+click("images/button.png")
+rightClick("images/button.png")
+doubleClick("images/button.png")
+type("ESC")                     # 输入字母 E、S、C
+type(Key.ESC)                   # 按下并释放 Esc
+type(Key.WIN + "D")             # Windows+D
+paste("第一行\n第二行")           # 写入系统剪贴板，并向当前焦点发送 Ctrl+V
+wheel(WHEEL.DOWN, 3)            # 在当前鼠标位置向下滚三格
+wheel(WHEEL.UP, 1)
+wait(0.25)                      # 暂停四分之一秒
+if exists("images/ready.png", 2):
+    click("images/ready.png")
+try:
+    match = wait("images/done.png", 5)
+    waitVanish("images/busy.png", 2)
+except FindFailed as error:
+    print(error.code, error.detail)
+```
+
+`exists(image, timeout)` 用作条件判断，未找到时返回 `False`。`exist(image, timeout)` 用作断言，命中返回 `Match`，模板缺失或等待失败时抛出 `FindFailed`。省略超时使用全局设置，显式传 `0` 只检查一次。`getAutoWaitTimeout()` 可读取当前秒数。`paste()` 会覆盖系统剪贴板中的原内容。
+
 ## 1. 运行方式
 
 ```powershell
@@ -21,11 +49,11 @@ $env:VISIPILOT_LOG_DIR = "logs"
 python -m visipilot.runner script.py
 ```
 
-- `--log-file PATH`：记录开始时间、脚本路径、cwd、argv、版本、异常 traceback、退出码。
+- `--log-file PATH`：追加记录开始时间、脚本路径、cwd、参数数量、运行耗时、版本、异常 traceback 和退出码。
 - `VISIPILOT_LOG_DIR`：未指定 `--log-file` 时自动生成 `runner-<时间>-<pid>.log`。
 - `--verbose`：打印日志路径与运行阶段；`--quiet`：不打印启动标记。
 - 失败时会尝试在日志旁保存 `*-failure.png`（桌面可用时）。
-- 选项必须在脚本路径之前；脚本参数原样进入 `sys.argv`，`--` 可结束选项解析。
+- `--no-failure-screenshot` 可关闭失败截图。选项必须在脚本路径之前；脚本参数原样进入 `sys.argv`，`--` 可结束选项解析。
 
 ### CLI 直接运行
 
@@ -105,7 +133,7 @@ p = Pattern("button.png").exact()
 | 方法 | 作用 |
 |---|---|
 | `similar(x)` | 相似度阈值，0.10–1.00 |
-| `target_offset(dx, dy)` | 点击点相对匹配矩形左上角的偏移 |
+| `target_offset(dx, dy)` | 点击点相对匹配矩形中心的偏移 |
 | `exact()` | 精确匹配（等价于高阈值 SQDIFF 路径） |
 | `algorithm("auto"\|"sqdiff"\|"ccorr"\|"ccoeff")` | 选择匹配算法 |
 
@@ -115,12 +143,12 @@ p = Pattern("button.png").exact()
 |---|---|
 | `find(image, algorithm="")` | 返回最佳 `Match`，找不到抛 `FindFailed(NotFound)` |
 | `find_all(image, algorithm="")` | 返回所有命中的 `Match` 列表 |
-| `exists(image, timeout=0, algorithm="")` | 是否存在，返回 bool |
-| `wait(image, timeout=0, algorithm="")` | 等待出现，超时抛 `FindFailed(Timeout)` |
-| `wait_vanish(image, timeout=0, algorithm="")` | 等待消失 |
+| `exists(image, timeout=None, algorithm="")` | 是否存在，返回 bool |
+| `wait(image, timeout=None, algorithm="")` | 等待出现，超时抛 `FindFailed(Timeout)` |
+| `waitVanish(image, timeout=None, algorithm="")` | 等待消失 |
 | `hover(image, algorithm="")` | 把光标移到命中中心 |
 
-`timeout=0` 使用 `Settings.AutoWaitTimeout`。
+省略超时时使用 `Settings.AutoWaitTimeout`，显式传 `0` 执行一次扫描。
 
 ## 4. 点击
 
@@ -215,7 +243,7 @@ hotkey("ALT", "F4")               # hotkey 是 key 的别名
 ```python
 type("hello")           # 等价于 type_text，逐字符输入
 type_text("你好🙂")
-paste("text")           # v1 与 type_text 相同
+paste("text")           # 写入系统剪贴板并粘贴
 ```
 
 `Key` 提供 `CTRL`、`ALT`、`SHIFT`、`META`、`ENTER`、`ESC`、`TAB`、`F1`–`F12` 等常量；组合键输入在 CLI 的 `type`/`key` 场景使用，脚本级 `keyDown`/`keyUp` 尚未提供。
